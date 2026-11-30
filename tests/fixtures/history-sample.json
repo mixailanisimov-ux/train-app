@@ -1,0 +1,1145 @@
+{
+ "version": 1,
+ "sessions": [
+  {
+   "id": "2026-11-20-trial",
+   "plan": {
+    "id": "2026-11-20-trial",
+    "date": "2026-11-20",
+    "title": "Пробная тренировка с тренером",
+    "type": "strength",
+    "duration_min": 106,
+    "notes": "Внесено задним числом по рассказу в чате с Claude.",
+    "warmup": [],
+    "exercises": [
+     {
+      "exercise_id": "pull_up",
+      "sets": 5,
+      "reps": "10",
+      "target_weight": 2.5,
+      "rest_sec": 120,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "+2,5 кг"
+     },
+     {
+      "exercise_id": "squat",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 30,
+      "rest_sec": 120,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "bench_press",
+      "sets": 5,
+      "reps": "5",
+      "target_weight": 60,
+      "rest_sec": 150,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "rope_pushdown",
+      "sets": 3,
+      "reps": "12",
+      "target_weight": null,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "hammer_curl",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 10,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "10 кг × 2"
+     },
+     {
+      "exercise_id": "treadmill",
+      "duration_min": 15,
+      "target": "Бег в конце тренировки",
+      "log_fields": [
+       "duration_min"
+      ],
+      "cues": [],
+      "alternative": null
+     }
+    ],
+    "rules": []
+   },
+   "started": 1795167720000,
+   "finished": 1795174050000,
+   "note": "Первая тренировка в зале, пробная, с тренером.",
+   "restUntil": null,
+   "blocks": [
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "9",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Первый подход — 5 без веса для проверки, дальше с +2,5 кг; последний не дожал (9)",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Перед этим 20–30 приседаний без веса и подходы с пустым грифом",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "30",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "40",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "50",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "60",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "60",
+       "reps": "5",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Подбор веса с тренером: пустой гриф и 30–50 кг легко, рабочий — 60 × 5. Повторы в лёгких подходах точно не записаны",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      },
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      },
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Вес не записан",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      },
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      },
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Подъём гантелей 10 кг на бицепс стоя; подходы и повторы не записаны",
+     "photos": []
+    },
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "15:00"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    }
+   ],
+   "band": {
+    "values": {
+     "duration": "01:45:30",
+     "kcal_active": "1064",
+     "kcal_total": "1236",
+     "hr_avg": "142",
+     "hr_max": "168",
+     "zone_light": "00:01:25",
+     "zone_fatburn": "00:31:41",
+     "zone_aerobic": "00:41:53",
+     "zone_anaerobic": "00:30:17",
+     "zone_vo2max": "00:00:00",
+     "te_aerobic": "4.8",
+     "load": "189",
+     "recovery_h": "64"
+    },
+    "detected": [],
+    "photo": null
+   }
+  },
+  {
+   "id": "2026-11-23-cardio",
+   "plan": {
+    "id": "2026-11-23-cardio",
+    "date": "2026-11-23",
+    "title": "Кардио · дорожка, гребля, эллипс",
+    "type": "cardio",
+    "duration_min": 59,
+    "notes": "Внесено задним числом по рассказу в чате с Claude.",
+    "warmup": [],
+    "exercises": [
+     {
+      "exercise_id": "treadmill",
+      "duration_min": 25,
+      "target": "Ровный бег",
+      "log_fields": [
+       "duration_min",
+       "distance_km",
+       "avg_speed_kmh",
+       "avg_incline_pct",
+       "kcal"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "rower",
+      "duration_min": 10,
+      "target": "22–26 гребков/мин",
+      "log_fields": [
+       "distance_m",
+       "duration_min",
+       "pace_500m",
+       "watts",
+       "stroke_rate_spm",
+       "kcal"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "elliptical",
+      "duration_min": 5,
+      "target": "Заминка",
+      "log_fields": [
+       "duration_min",
+       "distance_km",
+       "kcal",
+       "avg_watts"
+      ],
+      "cues": [],
+      "alternative": null
+     }
+    ],
+    "rules": []
+   },
+   "started": 1795429320000,
+   "finished": 1795432853000,
+   "note": "Потом сауна.",
+   "restUntil": null,
+   "blocks": [
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "25:12",
+      "distance_km": "3.33",
+      "avg_speed_kmh": "7.9",
+      "avg_incline_pct": "0.9",
+      "kcal": "252"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [],
+     "cardio": {
+      "distance_m": "2149",
+      "duration_min": "10:10",
+      "pace_500m": "2:22",
+      "watts": "122",
+      "stroke_rate_spm": "23",
+      "kcal": "126"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "5:04",
+      "distance_km": "0.82",
+      "kcal": "62",
+      "avg_watts": "151"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    }
+   ],
+   "band": {
+    "values": {
+     "duration": "00:58:53",
+     "kcal_active": "619",
+     "kcal_total": "712",
+     "hr_avg": "146",
+     "hr_max": "179",
+     "zone_light": "00:00:54",
+     "zone_fatburn": "00:21:38",
+     "zone_aerobic": "00:09:54",
+     "zone_anaerobic": "00:15:07",
+     "zone_vo2max": "00:11:05",
+     "te_aerobic": "5.0",
+     "te_anaerobic": "2.4",
+     "load": "121",
+     "recovery_h": "70"
+    },
+    "detected": [],
+    "photo": null
+   }
+  },
+  {
+   "id": "2026-11-25-t2",
+   "plan": {
+    "id": "2026-11-25-t2",
+    "date": "2026-11-25",
+    "title": "Тренировка 2 · спина, грудь, плечи, руки",
+    "type": "strength",
+    "duration_min": 89,
+    "notes": "Внесено задним числом по рассказу в чате с Claude.",
+    "warmup": [],
+    "exercises": [
+     {
+      "exercise_id": "treadmill",
+      "duration_min": 12,
+      "target": "Разминочный бег",
+      "log_fields": [
+       "duration_min"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "bench_press",
+      "sets": 3,
+      "reps": "5",
+      "target_weight": 55,
+      "rest_sec": 150,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "lat_pulldown",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 45,
+      "rest_sec": 90,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "incline_dumbbell_press",
+      "sets": 3,
+      "reps": "8–10",
+      "target_weight": 16,
+      "rest_sec": 120,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "16 кг × 2"
+     },
+     {
+      "exercise_id": "dumbbell_row",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 18,
+      "rest_sec": 90,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "seated_dumbbell_press",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 10,
+      "rest_sec": 105,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "10 кг × 2"
+     },
+     {
+      "exercise_id": "lateral_raise",
+      "sets": 3,
+      "reps": "12–15",
+      "target_weight": 6,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "6 кг × 2"
+     },
+     {
+      "exercise_id": "hammer_curl",
+      "sets": 3,
+      "reps": "10–12",
+      "target_weight": 10,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "10 кг × 2"
+     }
+    ],
+    "rules": []
+   },
+   "started": 1795606260000,
+   "finished": 1795611572000,
+   "note": "Румынскую тягу, брусья и планку не делал.",
+   "restUntil": null,
+   "blocks": [
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "12:00"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "50",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "50",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "55",
+       "reps": "5",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "45",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "45",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "52",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "18",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "18",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "18",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Было не сложно",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "6",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "6",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "6",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "10",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "10 раз на каждую руку",
+     "photos": []
+    }
+   ],
+   "band": {
+    "values": {
+     "duration": "01:28:32",
+     "kcal_active": "903",
+     "kcal_total": "1050",
+     "hr_avg": "141",
+     "hr_max": "176",
+     "zone_light": "00:00:39",
+     "zone_fatburn": "00:20:58",
+     "zone_aerobic": "00:49:48",
+     "zone_anaerobic": "00:15:44",
+     "zone_vo2max": "00:01:09",
+     "te_aerobic": "3.8",
+     "te_anaerobic": "0.2",
+     "load": "155",
+     "recovery_h": "35"
+    },
+    "detected": [],
+    "photo": null
+   }
+  },
+  {
+   "id": "2026-11-28-t3",
+   "plan": {
+    "id": "2026-11-28-t3",
+    "date": "2026-11-28",
+    "title": "Тренировка 3 · подтягивания, присед, жим",
+    "type": "strength",
+    "duration_min": 91,
+    "notes": "Внесено задним числом по рассказу в чате с Claude.",
+    "warmup": [],
+    "exercises": [
+     {
+      "exercise_id": "pull_up",
+      "sets": 4,
+      "reps": "8–10",
+      "target_weight": 2.5,
+      "rest_sec": 150,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "+2,5 кг"
+     },
+     {
+      "exercise_id": "squat",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 30,
+      "rest_sec": 150,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "bench_press",
+      "sets": 4,
+      "reps": "5–6",
+      "target_weight": 55,
+      "rest_sec": 150,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "dumbbell_rdl",
+      "sets": 3,
+      "reps": "10",
+      "target_weight": 16,
+      "rest_sec": 105,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "16 кг × 2"
+     },
+     {
+      "exercise_id": "dip",
+      "sets": 3,
+      "reps": "10–12",
+      "target_weight": null,
+      "rest_sec": 105,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "свой вес"
+     },
+     {
+      "exercise_id": "rope_pushdown",
+      "sets": 3,
+      "reps": "12",
+      "target_weight": 50,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "hanging_knee_raise",
+      "sets": 3,
+      "reps": "12–15",
+      "target_weight": null,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "свой вес"
+     }
+    ],
+    "rules": []
+   },
+   "started": 1795855920000,
+   "finished": 1795861408000,
+   "note": "",
+   "restUntil": null,
+   "blocks": [
+    {
+     "sets": [
+      {
+       "weight": "2.5",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "2.5",
+       "reps": "6",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "",
+       "done": false
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Третий подход не доделал (6), четвёртый не делал",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "30",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Штанги были заняты — начинал с жима ногами, потом всё-таки присед со штангой 30 кг (гриф + 2 × 5)",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "55",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "55",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "55",
+       "reps": "5",
+       "done": true
+      },
+      {
+       "weight": "55",
+       "reps": "5",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "16",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "12",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "12",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "12",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "45",
+       "reps": "12",
+       "done": true
+      },
+      {
+       "weight": "50",
+       "reps": "12",
+       "done": true
+      },
+      {
+       "weight": "50",
+       "reps": "12",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "",
+     "photos": []
+    }
+   ],
+   "band": {
+    "values": {
+     "duration": "01:31:28",
+     "kcal_active": "904",
+     "kcal_total": "1055",
+     "hr_avg": "138",
+     "hr_max": "172",
+     "zone_light": "00:02:18",
+     "zone_fatburn": "00:34:34",
+     "zone_aerobic": "00:33:34",
+     "zone_anaerobic": "00:20:44",
+     "zone_vo2max": "00:00:03",
+     "te_aerobic": "3.8",
+     "te_anaerobic": "0.9",
+     "load": "142",
+     "recovery_h": "30"
+    },
+    "detected": [],
+    "photo": null
+   }
+  },
+  {
+   "id": "2026-11-30-t4",
+   "plan": {
+    "id": "2026-11-30-t4",
+    "date": "2026-11-30",
+    "title": "Тренировка 4 · кардио и выносливость",
+    "type": "cardio",
+    "duration_min": 81,
+    "notes": "Внесено задним числом по рассказу в чате с Claude.",
+    "warmup": [],
+    "exercises": [
+     {
+      "exercise_id": "treadmill",
+      "duration_min": 23,
+      "target": "Ровный темп 8,5–9 км/ч",
+      "log_fields": [
+       "duration_min",
+       "distance_km",
+       "avg_speed_kmh",
+       "avg_incline_pct",
+       "kcal"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "rower",
+      "duration_min": 10,
+      "target": "2:15 / 500 м, 22–24 гребка/мин",
+      "log_fields": [
+       "distance_m",
+       "duration_min",
+       "pace_500m",
+       "watts",
+       "stroke_rate_spm",
+       "kcal"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "ski_erg",
+      "duration_min": 6,
+      "target": "Интервалы 30/30",
+      "log_fields": [
+       "duration_min"
+      ],
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "reverse_pec_deck",
+      "sets": 3,
+      "reps": "12–15",
+      "target_weight": 36,
+      "rest_sec": 60,
+      "cues": [],
+      "alternative": null
+     },
+     {
+      "exercise_id": "plank",
+      "sets": 3,
+      "reps": "45 сек",
+      "target_weight": null,
+      "rest_sec": 45,
+      "cues": [],
+      "alternative": null,
+      "weight_note": "свой вес"
+     }
+    ],
+    "rules": []
+   },
+   "started": 1796037780000,
+   "finished": 1796042640000,
+   "note": "Потом заминка и сауна. Пульс и калории — с браслета.",
+   "restUntil": null,
+   "blocks": [
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "23:23",
+      "distance_km": "3.48",
+      "avg_speed_kmh": "9.0",
+      "avg_incline_pct": "0.9",
+      "kcal": "270"
+     },
+     "detected": [],
+     "done": true,
+     "note": "Вместе с разминкой",
+     "photos": []
+    },
+    {
+     "sets": [],
+     "cardio": {
+      "distance_m": "2316",
+      "duration_min": "10:10",
+      "pace_500m": "2:12",
+      "watts": "170",
+      "stroke_rate_spm": "25",
+      "kcal": "141"
+     },
+     "detected": [],
+     "done": true,
+     "note": "",
+     "photos": []
+    },
+    {
+     "sets": [],
+     "cardio": {
+      "duration_min": "4:00"
+     },
+     "detected": [],
+     "done": true,
+     "note": "4 минуты вместо 6, экран погас — фото нет",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "36",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "41",
+       "reps": "10",
+       "done": true
+      },
+      {
+       "weight": "41",
+       "reps": "10",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Делал по 10 — не увидел, что нужно 15",
+     "photos": []
+    },
+    {
+     "sets": [
+      {
+       "weight": "",
+       "reps": "45",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "45",
+       "done": true
+      },
+      {
+       "weight": "",
+       "reps": "45",
+       "done": true
+      }
+     ],
+     "cardio": {},
+     "detected": [],
+     "done": false,
+     "note": "Секунды по плану",
+     "photos": []
+    }
+   ],
+   "band": {
+    "values": {
+     "duration": "01:21:04",
+     "kcal_active": "810",
+     "kcal_total": "939",
+     "hr_avg": "140",
+     "hr_max": "178",
+     "zone_light": "00:05:28",
+     "zone_fatburn": "00:30:08",
+     "zone_aerobic": "00:21:03",
+     "zone_anaerobic": "00:17:41",
+     "zone_vo2max": "00:06:28",
+     "te_aerobic": "4.8",
+     "te_anaerobic": "1.6",
+     "load": "136",
+     "recovery_h": "62"
+    },
+    "detected": [],
+    "photo": null
+   }
+  }
+ ]
+}
