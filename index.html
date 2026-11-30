@@ -3,26 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#172d26">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="description" content="Планы, подходы и история тренировок в зале">
   <title>Мои тренировки</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon-192.png">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
   <div class="shell">
     <header class="header">
-      <a class="brand" href="#home"><span class="brand-icon" aria-hidden="true">✚</span> Мои тренировки</a>
+      <a class="brand" href="#home">Мои тренировки</a>
       <span id="save-state" role="status"></span>
     </header>
     <main id="app"><p>Открываю тренировки…</p></main>
-    <nav aria-label="Разделы">
-      <a href="#home"><b aria-hidden="true">⌂</b> План</a>
-      <a href="#history"><b aria-hidden="true">◷</b> История</a>
-      <a href="#exercises"><b aria-hidden="true">▤</b> Упражнения</a>
-      <a href="#settings"><b aria-hidden="true">⚙</b> Настройки</a>
-    </nav>
+    <nav aria-label="Разделы"></nav>
   </div>
   <aside id="timer" aria-label="Таймер отдыха" hidden></aside>
   <div id="toast" role="status" hidden></div>

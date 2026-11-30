@@ -1,5 +1,7 @@
 import type { Exercise, FigurePose, Session } from './types.js';
 import { metrics } from './types.js';
+import { blockVolume, dayKey, recordLabels, sessionRecords } from './statistics.js';
+import type { Records } from './statistics.js';
 export const html = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
 
@@ -37,17 +39,14 @@ export function figure(exercise: Exercise | undefined, key: string) {
 export function summary(session: Session, history: Session[], name: (id: string) => string) {
   const duration = Math.max(0, Math.round(((session.finished ?? Date.now()) - session.started) / 60_000));
   const sets = session.blocks.flatMap(block => block.sets.filter(set => set.done));
-  const tonnage = Number(sets.reduce((total, set) => total + amount(set.weight) * amount(set.reps), 0).toFixed(2));
-  const best = new Map<string, number>();
-  for (const previous of history) {
-    if (previous.finished === null || previous.id === session.id || previous.finished > (session.finished ?? Date.now())) continue;
-    previous.plan.exercises.forEach((block, index) => {
-      const weights = previous.blocks[index].sets.filter(set => set.done).map(set => amount(set.weight));
-      if (weights.length) best.set(block.exercise_id, Math.max(best.get(block.exercise_id) ?? 0, ...weights));
-    });
-  }
-  const lines = [`${session.plan.title} · ${formattedDate(session.plan.date)} · ${duration} мин`];
-  const records: string[] = [];
+  const tonnage = Number(session.blocks.reduce((total, block) => total + blockVolume(block), 0).toFixed(2));
+  const best = sessionRecords(session, history);
+  const lines = [`${session.plan.title} · ${formattedDate(session.finished === null ? session.plan.date : dayKey(new Date(session.finished)))} · ${duration} мин`];
+  const records = [...best].flatMap(([id, values]) => Object.entries(values).map(([raw, value]) => {
+    const key = raw as keyof Records;
+    const result = key === 'reps' ? `${ru(value.weight)} кг × ${value.reps}` : `${ru(Number(value[key].toFixed(1)))} кг`;
+    return `${name(id)} · ${recordLabels[key].toLowerCase()} · ${result}`;
+  }));
   session.plan.exercises.forEach((block, index) => {
     const log = session.blocks[index];
     const label = name(block.exercise_id);
@@ -56,12 +55,7 @@ export function summary(session: Session, history: Session[], name: (id: string)
       const completed = log.sets.filter(set => set.done);
       if (completed.length) {
         entry = completed.map(set => set.weight === '' ? set.reps : `${ru(set.weight)}×${set.reps}`).join(', ');
-        const prior = best.get(block.exercise_id);
-        const weight = Math.max(...completed.map(set => amount(set.weight)));
-        if (prior !== undefined && weight > prior) {
-          records.push(`${label} · ${ru(weight)} кг`);
-          entry += ' 🏆';
-        }
+        if (Object.keys(best.get(block.exercise_id) ?? {}).length) entry += ' · личный рекорд';
       }
       entry = `${entry || '—'} (цель ${block.sets}×${block.reps})`;
     } else {

@@ -64,7 +64,7 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
 }
 
 interface Worker {
-  setParameters(parameters: { tessedit_pageseg_mode: string }): Promise<unknown>;
+  setParameters(parameters: { tessedit_pageseg_mode: string; tessedit_char_whitelist?: string }): Promise<unknown>;
   recognize(image: Blob): Promise<{ data: { text: string } }>;
   terminate(): Promise<unknown>;
 }
@@ -92,16 +92,18 @@ function loadOcr(root: string) {
 }
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
-async function enhance(blob: Blob): Promise<Blob> {
+async function enhance(blob: Blob, lowerOnly = false): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
-    const scale = Math.min(2, 2600 / Math.max(image.width, image.height));
+    const top = lowerOnly ? Math.round(image.height * .49) : 0;
+    const height = image.height - top;
+    const scale = Math.min(lowerOnly ? 4 : 2, 2600 / Math.max(image.width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(image.width * scale);
-    canvas.height = Math.round(image.height * scale);
+    canvas.height = Math.round(height * scale);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return blob;
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, top, image.width, height, 0, 0, canvas.width, canvas.height);
     const frame = context.getImageData(0, 0, canvas.width, canvas.height);
     const px = frame.data;
     const gray = new Uint8ClampedArray(px.length / 4);
@@ -153,12 +155,22 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
       await worker.setParameters({ tessedit_pageseg_mode: '11' });
       await run(enhanced);
     }
-    // Дистанция, время и темп гребли должны быть из одного прохода, иначе темп не сойдётся.
+    if (exerciseId === 'rower' &&
+        (!passes.some(pass => pass.watts) || !passes.some(pass => pass.stroke_rate_spm))) {
+      const lower = await enhance(blob, true);
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      await run(lower);
+      if (!passes.some(pass => pass.watts) || !passes.some(pass => pass.stroke_rate_spm)) {
+        await worker.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '0123456789:,.mwspcalWMSPCAL ' });
+        await run(lower);
+      }
+    }
     const base = exerciseId === 'rower' ? passes.find(pass => pass.pace_500m) ?? passes[0] : passes[0];
-    const merged: Partial<Record<Metric, string>> = {};
-    for (const pass of [base, ...passes]) {
+    const merged = { ...base };
+    for (const pass of passes) {
       for (const [key, value] of Object.entries(pass) as [Metric, string][]) {
-        if (merged[key] === undefined) merged[key] = value;
+        if (exerciseId === 'rower' && ['distance_m', 'duration_min', 'pace_500m'].includes(key)) continue;
+        merged[key] ??= value;
       }
     }
     return merged;

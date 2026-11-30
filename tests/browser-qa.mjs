@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdir, readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { chromium, devices } from 'playwright';
+
+const current = resolve('dist');
+const baseline = resolve(process.argv[2]);
+const output = resolve('docs/screenshots');
+await mkdir(output, { recursive:true });
+const types = {
+  '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css',
+  '.json':'application/json', '.webmanifest':'application/manifest+json', '.png':'image/png',
+  '.svg':'image/svg+xml', '.gz':'application/gzip', '.wasm':'application/wasm',
+};
+const server = createServer(async (req,res) => {
+  const url = new URL(req.url,'http://localhost');
+  const match = url.pathname.match(/^\/(update|capture|photo)\/(.*)$/);
+  const root = match?.[1] === 'update' ? updateRoot : current;
+  const path = resolve(root, match?.[2] || 'index.html');
+  if (!match || !path.startsWith(root + sep)) { res.writeHead(404).end(); return; }
+  try {
+    const bytes = await readFile(path);
+    res.writeHead(200, { 'Content-Type':types[extname(path)] ?? 'application/octet-stream', 'Cache-Control':'no-store' }).end(bytes);
+  } catch { res.writeHead(404).end(); }
+});
+let updateRoot = baseline;
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = 'http://127.0.0.1:' + server.address().port;
+const browser = await chromium.launch();
+const nav = (page, name) => page.getByRole('navigation',{name:'Разделы'}).getByRole('link',{name,exact:true}).click();
+const start = page => page.getByRole('button',{name:'Начать тренировку',exact:true}).click();
+const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); d.setHours(6,0,0,0); return d; };
+const dayKey = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const press = { exercise_id:'bench_press', sets:3, reps:'5–6', target_weight:55, rest_sec:120 };
+const rower = { exercise_id:'rower', duration_min:10, target:'10 минут',
+  log_fields:['duration_min','distance_m','pace_500m','watts','stroke_rate_spm','kcal'] };
+const treadmill = { exercise_id:'treadmill', duration_min:24, target:'24 минуты',
+  log_fields:['duration_min','distance_km','avg_speed_kmh','avg_incline_pct','kcal'] };
+const photoPlan = { id:'qa-cardio',date:dayKey(day(0)),title:'Проверка кардио',
+  type:'cardio',duration_min:35,warmup:[],rules:[],exercises:[treadmill,rower] };
+
+function session(id, offset, kind, weight, reps, distance, pace) {
+  const finished = +day(offset), plan = { id, date:dayKey(day(offset)),
+    title: kind === 'strength' ? 'Силовая · грудь и спина' : 'Кардио · дорожка и гребля', type:kind,
+    duration_min:55,warmup:[],rules:[],exercises:kind === 'strength' ? [press] : [treadmill,rower] };
+  const logs = kind === 'strength'
+    ? [{ sets:Array.from({length:3}, () => ({weight:String(weight),reps:String(reps),done:true})), cardio:{},done:false }]
+    : [{ sets:[], cardio:{distance_km:String(distance),avg_speed_kmh:'9.0',duration_min:'23:23'},done:true },
+      { sets:[], cardio:{distance_m:'2316',pace_500m:pace,duration_min:'10:10',watts:'170',stroke_rate_spm:'25'},done:true }];
+  return { id,plan,started:finished-55*60_000,finished,note:'',restUntil:null,
+    blocks:logs.map(log => ({...log,note:'',detected:[],photos:[]})) };
+}
+
+const history = [
+  session('qa-strength-a',-19,'strength',50,5),
+  session('qa-cardio-a',-16,'cardio',0,0,3.2,'2:23'),
+  session('qa-strength-b',-14,'strength',52.5,5),
+  session('qa-strength-c',-8,'strength',55,6),
+  session('qa-cardio-b',-6,'cardio',0,0,3.48,'2:12'),
+  session('qa-strength-d',-4,'strength',57.5,6),
+  session('qa-strength-e',0,'strength',60,6),
+];
+const backup = entries => Buffer.from(JSON.stringify({version:1,sessions:entries}));
+async function importRows(page, entries) {
+  await nav(page,'Настройки');
+  await page.locator('input#import').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:backup(entries)});
+  await page.getByText(`Импортировано записей: ${entries.length}`, {exact:true}).waitFor();
+}
+const waitWorker = page => page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+async function screenshot(page, screen, theme, width) {
+  await page.evaluate(() => scrollTo(0,0));
+  assert.equal(await page.evaluate(() => innerWidth),width);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), theme === 'dark');
+  await page.screenshot({path:resolve(output,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled'});
+}
+
+try {
+  const flow = await browser.newContext({...devices['Pixel 7'], viewport:{width:412,height:823}});
+  const page = await flow.newPage();
+  await page.goto(base + '/update/');
+  await waitWorker(page);
+  await importRows(page,history.slice(0,2));
+  await nav(page,'План');
+  await page.getByRole('button',{name:'Начать тренировку',exact:true}).waitFor();
+  await start(page);
+  const field = page.locator('input[data-field="weight"]').first();
+  await field.fill('58,5');
+  await page.getByRole('button',{name:'Подход 1 выполнен',exact:true}).first().click();
+  await page.reload();
+  await field.waitFor();
+  assert.equal(await field.inputValue(),'58,5');
+  await nav(page,'План');
+  await page.getByRole('button',{name:'Продолжить',exact:true}).waitFor();
+  updateRoot = current;
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update());
+  await page.getByText('Доступно обновление. Установи его после тренировки.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  assert.equal(await field.inputValue(),'58,5');
+  await page.getByRole('button',{name:'Пропустить',exact:true}).click();
+  await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
+  await page.getByRole('button',{name:'Обновить приложение',exact:true}).click();
+  await page.getByRole('navigation').getByRole('link',{name:'Прогресс',exact:true}).waitFor();
+  await nav(page,'История');
+  assert.equal(await page.locator('.record').count(),3);
+  await flow.setOffline(true);
+  await page.reload();
+  await page.locator('.record').first().waitFor();
+  assert.equal(await page.locator('.record').count(),3);
+  await nav(page,'Прогресс');
+  await page.getByRole('heading',{name:'Прогресс',exact:true}).waitFor();
+  await flow.close();
+  console.log('Chrome / Pixel 7: история этапа 1, обновление после тренировки, 3 записи и офлайн-статистика');
+
+  const photos = await browser.newContext({...devices['Pixel 7']});
+  const photo = await photos.newPage();
+  const draft = {id:photoPlan.id,plan:photoPlan,started:Date.now(),finished:null,note:'',restUntil:null,
+    blocks:photoPlan.exercises.map(() => ({sets:[],cardio:{},detected:[],done:false,note:'',photos:[]}))};
+  await photo.goto(base + '/photo/');
+  await importRows(photo,[draft]);
+  await nav(photo,'План');
+  await photo.getByRole('button',{name:'Продолжить',exact:true}).click();
+  let index = 0;
+  for (const [file, expected] of [
+    ['matrix-treadmill.jpg',{duration_min:'23:23',distance_km:'3.48',avg_speed_kmh:'9.0'}],
+    ['matrix-rower.jpg',{duration_min:'10:10',distance_m:'2316',pace_500m:'2:12',watts:'170',stroke_rate_spm:'25'}],
+  ]) {
+    const block = photo.locator(`[data-block="${index++}"]`);
+    await block.locator('input[data-photo]:not([capture])').setInputFiles(resolve('tests/photos',file));
+    await block.getByText('Обрабатываю фото…', {exact:true}).waitFor({state:'hidden',timeout:120_000});
+    const values = await block.locator('input[data-field="cardio"]').evaluateAll(inputs =>
+      Object.fromEntries(inputs.map(input => [input.dataset.index,input.value])));
+    const required = Object.fromEntries(Object.keys(expected).map(key => [key,values[key]]));
+    assert.deepEqual(required,expected,file);
+    console.log(file,values);
+  }
+  await photos.close();
+
+  for (const theme of ['light','dark']) for (const width of [360,412]) {
+    const context = await browser.newContext({...devices['Pixel 7'],colorScheme:theme,
+      viewport:{width,height:width === 360 ? 800 : 880},deviceScaleFactor:1});
+    const page = await context.newPage();
+    await page.goto(base + '/capture/');
+    await importRows(page,history);
+    await nav(page,'План');
+    await page.getByRole('button',{name:'Начать тренировку',exact:true}).waitFor();
+    await screenshot(page,'home',theme,width);
+    await start(page);
+    await page.locator('input[data-field="weight"]').first().fill('62,5');
+    await page.getByRole('button',{name:'Подход 1 выполнен',exact:true}).first().click();
+    await page.getByRole('button',{name:'Пропустить',exact:true}).waitFor();
+    await screenshot(page,'workout',theme,width);
+    await page.getByRole('button',{name:'Пропустить',exact:true}).click();
+    await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
+    await page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true}).waitFor();
+    await screenshot(page,'report',theme,width);
+    await nav(page,'Прогресс');
+    await page.getByRole('heading',{name:'Календарь',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Личные рекорды',exact:true}).locator('..').locator('summary').first().click();
+    await screenshot(page,'progress',theme,width);
+    await page.getByRole('button',{name:'Всё',exact:true}).click();
+    await page.getByRole('button',{name:'Назад · неделя',exact:true}).click();
+    await page.getByRole('button',{name:'Вперёд · неделя',exact:true}).click();
+    await page.getByRole('button',{name:'Назад · месяц',exact:true}).click();
+    await page.getByRole('button',{name:'Вперёд · месяц',exact:true}).click();
+    await nav(page,'Настройки');
+    await screenshot(page,'settings',theme,width);
+    await context.close();
+    console.log(`Снимки: ${theme}, ${width} px`);
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
