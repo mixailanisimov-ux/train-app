@@ -34,7 +34,7 @@ self.addEventListener('fetch', event => {
   const scope = new URL(self.registration.scope);
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const path = url.pathname.slice(scope.pathname.length);
-  if (path === 'sw.js') return;
+  if (path === 'sw.js' || path.startsWith('docs/screenshots/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     if (path.startsWith('data/')) {
