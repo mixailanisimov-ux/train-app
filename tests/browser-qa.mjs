@@ -127,6 +127,7 @@ try {
   await importRows(photo,[draft]);
   await nav(photo,'План');
   await photo.getByRole('button',{name:'Продолжить',exact:true}).click();
+  const photoFailures = [];
   let index = 0;
   for (const [file, expected] of [
     ['matrix-treadmill.jpg',{duration_min:'23:23',distance_km:'3.48',avg_speed_kmh:'9.0'}],
@@ -139,8 +140,10 @@ try {
       Object.fromEntries(inputs.map(input => [input.dataset.index,input.value])));
     console.log(file,values);
     for (const [key, value] of Object.entries(expected)) {
-      if (value.includes(':')) assert.equal(values[key], value, file + ' · ' + key);
-      else assert.equal(Number(values[key]), Number(value), file + ' · ' + key);
+      try {
+        if (value.includes(':')) assert.equal(values[key], value, file + ' · ' + key);
+        else assert.equal(Number(values[key]), Number(value), file + ' · ' + key);
+      } catch (error) { photoFailures.push(error); }
     }
   }
   await photos.close();
@@ -178,6 +181,7 @@ try {
     await context.close();
     console.log(`Снимки: ${theme}, ${width} px`);
   }
+  if (photoFailures.length) throw new AggregateError(photoFailures, 'Распознавание снимков Matrix');
 } finally {
   await browser.close();
   server.close();

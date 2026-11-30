@@ -92,12 +92,12 @@ function loadOcr(root: string) {
 }
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
-async function enhance(blob: Blob, lowerOnly = false): Promise<Blob> {
+async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
-    const top = lowerOnly ? Math.round(image.height * .49) : 0;
-    const height = image.height - top;
-    const scale = Math.min(lowerOnly ? 4 : 2, 2600 / Math.max(image.width, height));
+    const top = Math.round(image.height * region[0]);
+    const height = Math.max(1, Math.round(image.height * region[1]) - top);
+    const scale = Math.min(zoom, 2600 / Math.max(image.width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(image.width * scale);
     canvas.height = Math.round(height * scale);
@@ -143,6 +143,18 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
     workerBlobURL: false,
   });
   try {
+    if (exerciseId === 'treadmill') {
+      // На итоговом экране цифры идут одной строкой. Отдельный проход без подписей
+      // помогает не смешать соседние столбцы и не принять отражение за цифру.
+      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789:., ' });
+      const bands: [number, number][] = [[.548,.634], [.493,.565]];
+      for (const band of bands) {
+        const readout = await enhance(blob, band, 3);
+        const result = parseMatrix(exerciseId, (await worker.recognize(readout)).data.text);
+        if (Object.keys(result).length === 5) return result;
+      }
+      await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+    }
     const want = expected[exerciseId] ?? 5;
     const passes: Partial<Record<Metric, string>>[] = [];
     const run = async (image: Blob) => {
@@ -157,7 +169,7 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
     }
     if (exerciseId === 'rower' &&
         (!passes.some(pass => pass.watts) || !passes.some(pass => pass.stroke_rate_spm))) {
-      const lower = await enhance(blob, true);
+      const lower = await enhance(blob, [.49, 1], 4);
       await worker.setParameters({ tessedit_pageseg_mode: '6' });
       await run(lower);
       if (!passes.some(pass => pass.watts) || !passes.some(pass => pass.stroke_rate_spm)) {

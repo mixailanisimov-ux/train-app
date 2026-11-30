@@ -35,10 +35,11 @@ jobs:
       - name: Проверка в Chrome и скриншоты
         run: node tests/browser-qa.mjs "$RUNNER_TEMP/workout-v1/dist"
       - uses: actions/upload-artifact@v4
+        if: success() || failure()
         with:
           name: workout-screenshots
           path: docs/screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
