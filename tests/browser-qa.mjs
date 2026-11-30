@@ -108,6 +108,7 @@ try {
   await page.getByRole('button',{name:'Обновить приложение',exact:true}).click();
   await page.getByRole('navigation').getByRole('link',{name:'Прогресс',exact:true}).waitFor();
   await nav(page,'История');
+  await page.locator('.record').first().waitFor();
   assert.equal(await page.locator('.record').count(),3);
   await flow.setOffline(true);
   await page.reload();
@@ -164,7 +165,7 @@ try {
     await screenshot(page,'report',theme,width);
     await nav(page,'Прогресс');
     await page.getByRole('heading',{name:'Календарь',exact:true}).waitFor();
-    await page.getByRole('heading',{name:'Личные рекорды',exact:true}).locator('..').locator('summary').first().click();
+    await page.locator('.record-group > summary').first().click();
     await screenshot(page,'progress',theme,width);
     await page.getByRole('button',{name:'Всё',exact:true}).click();
     await page.getByRole('button',{name:'Назад · неделя',exact:true}).click();
@@ -172,6 +173,7 @@ try {
     await page.getByRole('button',{name:'Назад · месяц',exact:true}).click();
     await page.getByRole('button',{name:'Вперёд · месяц',exact:true}).click();
     await nav(page,'Настройки');
+    await page.getByRole('heading',{name:'Настройки',exact:true}).waitFor();
     await screenshot(page,'settings',theme,width);
     await context.close();
     console.log(`Снимки: ${theme}, ${width} px`);
