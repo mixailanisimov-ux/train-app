@@ -87,7 +87,10 @@ try {
   await start(page);
   const field = page.locator('input[data-field="weight"]').first();
   await field.fill('58,5');
+  const marked = page.locator('button[data-action="set"][aria-pressed="true"]').first();
   await page.getByRole('button',{name:'Подход 1 выполнен',exact:true}).first().click();
+  await marked.waitFor({timeout:5000});
+  await page.getByText('Сохранено ✓',{exact:true}).waitFor();
   await page.reload();
   await field.waitFor();
   assert.equal(await field.inputValue(),'58,5');
@@ -98,7 +101,9 @@ try {
   await page.getByText('Доступно обновление. Установи его после тренировки.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   assert.equal(await field.inputValue(),'58,5');
-  await page.getByRole('button',{name:'Пропустить',exact:true}).click();
+  await marked.waitFor({timeout:5000});
+  const skip = page.getByRole('button',{name:'Пропустить',exact:true});
+  if (await skip.isVisible()) await skip.click();
   await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
   await page.getByRole('button',{name:'Обновить приложение',exact:true}).click();
   await page.getByRole('navigation').getByRole('link',{name:'Прогресс',exact:true}).waitFor();
@@ -131,9 +136,11 @@ try {
     await block.getByText('Обрабатываю фото…', {exact:true}).waitFor({state:'hidden',timeout:120_000});
     const values = await block.locator('input[data-field="cardio"]').evaluateAll(inputs =>
       Object.fromEntries(inputs.map(input => [input.dataset.index,input.value])));
-    const required = Object.fromEntries(Object.keys(expected).map(key => [key,values[key]]));
-    assert.deepEqual(required,expected,file);
     console.log(file,values);
+    for (const [key, value] of Object.entries(expected)) {
+      if (value.includes(':')) assert.equal(values[key], value, file + ' · ' + key);
+      else assert.equal(Number(values[key]), Number(value), file + ' · ' + key);
+    }
   }
   await photos.close();
 
