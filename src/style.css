@@ -96,6 +96,7 @@ li + li { margin-top: 4px; }
 .block-heading { margin-bottom: 12px; }
 .block-heading h2 { margin-bottom: 4px; }
 .block-overview { display: grid; grid-template-columns: minmax(86px,1fr) minmax(0,2fr); gap: 8px; align-items: start; }
+.block-overview:not(:has(.motion)) { grid-template-columns: 1fr; }
 .block-info { min-width: 0; }
 .motion { padding: 4px; border-radius: var(--radius); background: var(--surface); }
 .motion svg { height: auto; width: 100%; display: block; max-height: 140px; }
