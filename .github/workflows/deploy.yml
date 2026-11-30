@@ -3,11 +3,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      refresh_screenshots:
-        description: Обновить скриншоты в README
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -40,6 +35,10 @@ jobs:
           name: workout-screenshots
           path: docs/screenshots/*.png
           if-no-files-found: warn
+      - name: Добавление снимков к публикации
+        run: |
+          mkdir -p dist/docs/screenshots
+          cp docs/screenshots/*.png dist/docs/screenshots/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -57,29 +56,3 @@ jobs:
       - name: Публикация
         uses: actions/deploy-pages@v4
         id: deployment
-  screenshots:
-    needs: [build, deploy]
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - id: refresh
-        env:
-          REQUESTED: ${{ inputs.refresh_screenshots }}
-        run: |
-          if [ "$REQUESTED" = "true" ] || [ ! -f docs/screenshots/home-light-360.png ]; then
-            echo "needed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.refresh.outputs.needed == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: workout-screenshots
-          path: docs/screenshots
-      - if: steps.refresh.outputs.needed == 'true'
-        name: Сохранение скриншотов в репозитории
-        run: |
-          git add docs/screenshots/*.png
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update mobile QA screenshots"
-          git push origin HEAD:main

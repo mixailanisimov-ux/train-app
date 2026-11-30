@@ -71,7 +71,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .record > .icon { color: var(--muted); flex-shrink: 0; }
 .icon { display: inline-block; width: 24px; height: 24px; vertical-align: middle; }
 nav { position: fixed; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%,760px);
-  display: grid; grid-template-columns: repeat(5,1fr); background: var(--bg); border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.34fr) minmax(0,1.27fr); background: var(--bg); border-top: 1px solid var(--line);
   padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); }
 nav a { display: grid; align-content: center; justify-items: center; gap: 4px; min-height: 54px; color: var(--muted);
   text-decoration: none; font-size: 13px; letter-spacing: -.035em; white-space: nowrap; }

@@ -154,6 +154,10 @@ try {
     const page = await context.newPage();
     await page.goto(base + '/capture/');
     await importRows(page,history);
+    const savedBackup = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Скачать копию',exact:true}).click();
+    await savedBackup;
+    await page.locator('#toast').waitFor({state:'hidden'});
     await nav(page,'План');
     await page.getByRole('button',{name:'Начать тренировку',exact:true}).waitFor();
     await screenshot(page,'home',theme,width);
