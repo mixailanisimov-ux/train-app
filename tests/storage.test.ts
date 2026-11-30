@@ -7,7 +7,7 @@ import { parseMatrix } from '../src/ocr.js';
 import { createSession } from '../src/types.js';
 import { treadmill, rower } from './ocr-cases.mjs';
 
-const plan = JSON.parse(readFileSync('data/workouts/2026-12-02-t5.json', 'utf8'));
+const plan = JSON.parse(readFileSync('tests/fixtures/plan.json', 'utf8'));
 function fixture() {
   const session = createSession({
     ...plan,

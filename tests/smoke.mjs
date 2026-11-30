@@ -7,7 +7,7 @@ import { summary } from '../dist/src/presentation.js';
 import { exportBackup, importBackup } from '../dist/src/backup.js';
 import { treadmill, rower } from './ocr-cases.mjs';
 
-const plan = JSON.parse(await readFile('data/workouts/2026-12-02-t5.json', 'utf8'));
+const plan = JSON.parse(await readFile('tests/fixtures/plan.json', 'utf8'));
 test('Matrix treadmill: time, distance, speed, incline, calories', () => {
   assert.deepEqual(parseMatrix('treadmill', treadmill.raw), treadmill.output);
   assert.deepEqual(parseMatrix('treadmill', '23:23 минуты\n3,48 км\n9,0 км/ч\n0,9 %\n270 ккал'), treadmill.output);

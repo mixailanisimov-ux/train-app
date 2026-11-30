@@ -6,7 +6,26 @@ const decimal = (value?: string) => value?.replace(',', '.');
 const clock = '(\\d{1,3}(?::[0-5]\\d){1,2})';
 const number = '(\\d+(?:[.,]\\d+)?)';
 
+// Отбрасываем явно ошибочные распознавания: лучше пустое поле, чем неправильное число.
+const limits: Partial<Record<Metric, [number, number]>> = {
+  stroke_rate_spm: [12, 45], watts: [20, 800], avg_watts: [20, 800], kcal: [1, 3000],
+  distance_km: [0.05, 60], distance_m: [50, 30000], avg_speed_kmh: [2, 25], avg_incline_pct: [0, 20],
+};
+function plausible(result: Partial<Record<Metric, string>>) {
+  for (const [key, range] of Object.entries(limits) as [Metric, [number, number]][]) {
+    const value = result[key];
+    if (value === undefined) continue;
+    const n = Number(value.replace(',', '.'));
+    if (!Number.isFinite(n) || n < range[0] || n > range[1]) delete result[key];
+  }
+  return result;
+}
+
 export function parseMatrix(exerciseId: string, raw: string): Partial<Record<Metric, string>> {
+  return plausible(parseRaw(exerciseId, raw));
+}
+
+function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, string>> {
   const text = raw.toLowerCase().replace(/\r/g, '').replace(/(\d)\s*:\s*(\d)/g, '$1:$2');
   const capture = (pattern: string, content = text) => content.match(new RegExp(pattern, 'iu'))?.[1];
   const put = (entries: Partial<Record<Metric, string | undefined>>) =>
@@ -23,20 +42,22 @@ export function parseMatrix(exerciseId: string, raw: string): Partial<Record<Met
       ? time(Math.round(seconds(duration) * 500 / Number(distance))) : undefined;
     return put({
       distance_m: distance, duration_min: duration || undefined, pace_500m: split,
-      watts: capture(number + '\\s*(?:w|вт)(?![a-zа-я])'),
-      stroke_rate_spm: capture(number + '\\s*(?:spm|греб)'),
-      kcal: capture(number + '\\s*(?:kcal|cal|ккал)'),
+      watts: capture(number + '\\s*(?:w|вт)(?![a-zа-я])') ??
+        capture('^(\\d{2,4})\\s+\\d{1,2}\\s*[$s5z]?\\s*p\\s*m', rows[index + 1] ?? ''),
+      stroke_rate_spm: capture('(\\d{1,2})\\s*(?:[$s5z]?\\s*p\\s*m|греб)'),
+      kcal: capture(number + '\\s*(?:kcal|cal|ккал|са[l!1i|]|ca[l!1i|])'),
     });
   }
   if (exerciseId === 'treadmill') {
-    const line = text.split('\n').find(value => new RegExp(`^${clock}\\s+${number}\\s+${number}\\s+${number}\\s+(\\d+)$`).test(value.trim()));
-    const columns = line?.trim().match(new RegExp(`^${clock}\\s+${number}\\s+${number}\\s+${number}\\s+(\\d+)$`));
+    // Итоговый экран Matrix: в одной строке идут время, км, км/ч, % и ккал. OCR часто добавляет мусор в начало строки.
+    const row = new RegExp(`${clock}\\s+${number}\\s+${number}(?:\\s+${number})?(?:\\s+(\\d{2,4}))?`);
+    const columns = text.split('\n').map(line => line.match(row)).find(Boolean);
     return put({
-      duration_min: capture(clock + '\\s*(?:мин|minutes)') ?? capture(clock) ?? columns?.[1],
-      distance_km: decimal(capture(number + '\\s*(?:км|km)(?!\\s*/)') ?? columns?.[2]),
-      avg_speed_kmh: decimal(capture(number + '\\s*(?:км|km)\\s*/\\s*(?:ч|h)') ?? columns?.[3]),
-      avg_incline_pct: decimal(capture(number + '\\s*%') ?? columns?.[4]),
-      kcal: capture(number + '\\s*(?:ккал|kcal|cal)') ?? columns?.[5],
+      duration_min: columns?.[1] ?? capture(clock + '\\s*(?:мин|minutes)') ?? capture(clock),
+      distance_km: decimal(columns?.[2] ?? capture(number + '\\s*(?:км|km)(?!\\s*/)')),
+      avg_speed_kmh: decimal(columns?.[3] ?? capture(number + '\\s*(?:км|km)\\s*/\\s*(?:ч|h)')),
+      avg_incline_pct: decimal(columns?.[4] ?? capture(number + '\\s*%')),
+      kcal: columns?.[5] ?? capture(number + '\\s*(?:ккал|kcal|cal)'),
     });
   }
   return {};
@@ -70,6 +91,45 @@ function loadOcr(root: string) {
   return loader;
 }
 
+// Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
+async function enhance(blob: Blob): Promise<Blob> {
+  const image = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(2, 2600 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return blob;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    const gray = new Uint8ClampedArray(px.length / 4);
+    const histogram = new Array<number>(256).fill(0);
+    for (let i = 0; i < gray.length; i++) {
+      gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+      histogram[gray[i]] += 1;
+    }
+    let low = 0, high = 255, sum = 0;
+    for (let v = 0; v < 256; v++) {
+      sum += histogram[v];
+      if (sum < gray.length * 0.02) low = v;
+      if (sum < gray.length * 0.98) high = v;
+    }
+    const range = Math.max(1, high - low);
+    for (let i = 0; i < gray.length; i++) {
+      const v = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
+    }
+    context.putImageData(frame, 0, 0);
+    return await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result ?? blob), 'image/png'));
+  } finally {
+    image.close();
+  }
+}
+
+const expected: Record<string, number> = { treadmill: 5, rower: 6 };
+
 export async function recognizePhoto(blob: Blob, exerciseId: string) {
   const root = new URL('./ocr/', window.location.href).href;
   await loadOcr(root);
@@ -81,14 +141,27 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
     workerBlobURL: false,
   });
   try {
-    const first = parseMatrix(exerciseId, (await worker.recognize(blob)).data.text);
-    if (Object.keys(first).length >= 5) return first;
-    await worker.setParameters({ tessedit_pageseg_mode: '11' });
-    const second = parseMatrix(exerciseId, (await worker.recognize(blob)).data.text);
-    // Rower distance and time must come from one recognition pass to calculate the split.
-    const stronger = exerciseId === 'rower' && (!first.pace_500m && second.pace_500m ||
-      !first.pace_500m && !second.pace_500m && Object.keys(second).length > Object.keys(first).length);
-    return exerciseId === 'rower' ? (stronger ? second : first) : { ...second, ...first };
+    const want = expected[exerciseId] ?? 5;
+    const passes: Partial<Record<Metric, string>>[] = [];
+    const run = async (image: Blob) => {
+      const result = parseMatrix(exerciseId, (await worker.recognize(image)).data.text);
+      passes.push(result);
+      return Object.keys(result).length >= want;
+    };
+    const enhanced = await enhance(blob);
+    if (!(await run(enhanced)) && !(await run(blob))) {
+      await worker.setParameters({ tessedit_pageseg_mode: '11' });
+      await run(enhanced);
+    }
+    // Дистанция, время и темп гребли должны быть из одного прохода, иначе темп не сойдётся.
+    const base = exerciseId === 'rower' ? passes.find(pass => pass.pace_500m) ?? passes[0] : passes[0];
+    const merged: Partial<Record<Metric, string>> = {};
+    for (const pass of [base, ...passes]) {
+      for (const [key, value] of Object.entries(pass) as [Metric, string][]) {
+        if (merged[key] === undefined) merged[key] = value;
+      }
+    }
+    return merged;
   } finally {
     await worker.terminate();
   }
