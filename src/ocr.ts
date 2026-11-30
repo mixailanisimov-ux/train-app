@@ -92,19 +92,27 @@ function loadOcr(root: string) {
 }
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
-async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2): Promise<Blob> {
+async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
+  columns: [number, number] = [0, 1], border = 0): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
     const top = Math.round(image.height * region[0]);
     const height = Math.max(1, Math.round(image.height * region[1]) - top);
-    const scale = Math.min(zoom, 2600 / Math.max(image.width, height));
+    const left = Math.round(image.width * columns[0]);
+    const width = Math.max(1, Math.round(image.width * columns[1]) - left);
+    const scale = Math.min(zoom, 2600 / Math.max(width, height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(image.width * scale);
-    canvas.height = Math.round(height * scale);
+    canvas.width = Math.round(width * scale) + border * 2;
+    canvas.height = Math.round(height * scale) + border * 2;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return blob;
-    context.drawImage(image, 0, top, image.width, height, 0, 0, canvas.width, canvas.height);
-    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    const drawWidth = canvas.width - border * 2, drawHeight = canvas.height - border * 2;
+    if (border) {
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    context.drawImage(image, left, top, width, height, border, border, drawWidth, drawHeight);
+    const frame = context.getImageData(border, border, drawWidth, drawHeight);
     const px = frame.data;
     const gray = new Uint8ClampedArray(px.length / 4);
     const histogram = new Array<number>(256).fill(0);
@@ -123,11 +131,31 @@ async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2):
       const v = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
       px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
     }
-    context.putImageData(frame, 0, 0);
+    context.putImageData(frame, border, border);
     return await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result ?? blob), 'image/png'));
   } finally {
     image.close();
   }
+}
+
+// На Matrix у мощности и частоты отдельные ячейки в одной строке.
+async function rowerMetrics(worker: Worker, blob: Blob) {
+  const layouts: { band: [number, number]; watts: [number, number]; rate: [number, number] }[] = [
+    { band: [.668, .751], watts: [.09, .258], rate: [.634, .749] },
+    { band: [.596, .641], watts: [.296, .358], rate: [.482, .533] },
+  ];
+  await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+  const readCell = async (band: [number, number], columns: [number, number]) =>
+    (await worker.recognize(await enhance(blob, band, 5, columns, 14))).data.text.trim();
+  for (const { band, watts, rate } of layouts) {
+    const power = await readCell(band, watts);
+    const cadence = await readCell(band, rate);
+    if (/^\d{2,3}$/.test(power) && /^\d{2}$/.test(cadence)) {
+      const result = plausible({ watts: power, stroke_rate_spm: cadence });
+      if (result.watts && result.stroke_rate_spm) return result;
+    }
+  }
+  return {};
 }
 
 const expected: Record<string, number> = { treadmill: 5, rower: 6 };
@@ -185,6 +213,7 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
         merged[key] ??= value;
       }
     }
+    if (exerciseId === 'rower' && base.pace_500m) Object.assign(merged, await rowerMetrics(worker, blob));
     return merged;
   } finally {
     await worker.terminate();
