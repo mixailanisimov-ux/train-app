@@ -9,6 +9,8 @@
   --on-accent: #fff;
   --accent-ink: #2455d9;
   --body-outline: #d9d9d6;
+  --body-skin: #e8e8e5;
+  --body-muscle: #d0d0cc;
   --radius: 12px;
   --pill: 999px;
   --nav-height: calc(64px + env(safe-area-inset-bottom));
@@ -19,7 +21,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#0e0e0f; --surface:#1a1a1c; --ink:#f2f2f2; --muted:#9a9a9a; --line:#2a2a2d;
-    --accent:#7ba1ff; --on-accent:#101725; --accent-ink:#9bb8ff; --body-outline:#353538; }
+    --accent:#7ba1ff; --on-accent:#101725; --accent-ink:#9bb8ff; --body-outline:#353538; --body-skin:#2a2a2d; --body-muscle:#3e3e42; }
 }
 @media(min-width: 440px) { :root { --gutter:24px; } }
 *, *::before, *::after { box-sizing: border-box; }
@@ -111,10 +113,11 @@ li + li { margin-top: 4px; }
 .motion svg .arrow-head { fill: var(--accent); }
 .motion figcaption { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; font-size: 13px; color: var(--muted); text-align: center; }
 .body-map { text-align: center; }
-.body-map svg { display: block; margin-inline: auto; width: auto; height: 168px; }
-.body-map .body-base { fill: var(--surface); stroke: var(--body-outline); stroke-width: .9px; }
-.lead .body-map .body-base { fill: var(--bg); }
-.body-map .body-zone { fill: var(--accent); }
+.body-map svg { display: block; margin-inline: auto; width: auto; height: 200px; }
+.body-map .body-base { fill: var(--body-skin); }
+.body-map .muscle { fill: var(--body-muscle); }
+.body-map .muscle.half { fill: var(--accent); fill-opacity: .4; }
+.body-map .muscle.on { fill: var(--accent); }
 .body-map text { fill: var(--muted); font-size: 10px; }
 .body-map figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .plan-map svg { height: 120px; }
