@@ -18,10 +18,12 @@
   --timer-reserve: 148px;
   --media-height: clamp(228px, 66vw, 268px);
   --pill: 999px;
-  --nav-height: calc(64px + env(safe-area-inset-bottom));
+  --safe-top: env(safe-area-inset-top, 0px);
+  --nav-height: calc(64px + env(safe-area-inset-bottom, 0px));
   --gutter: 16px;
   font: 17px/1.45 system-ui, -apple-system, Roboto, sans-serif;
-  scroll-padding-top: 120px;
+  background-color: var(--bg);
+  scroll-padding-top: calc(120px + var(--safe-top));
   scroll-padding-bottom: calc(var(--nav-height) + 16px);
 }
 @media (prefers-color-scheme: dark) {
@@ -32,7 +34,7 @@
 @media(min-width: 440px) { :root { --gutter:24px; } }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; color: var(--ink); background: var(--bg); }
+body { margin: 0; padding-top: var(--safe-top); color: var(--ink); background: var(--bg); }
 :root:has(#timer:not([hidden])) { scroll-padding-bottom: calc(var(--nav-height) + var(--timer-reserve)); }
 .shell { max-width: 760px; margin: auto; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px;
@@ -95,7 +97,7 @@ nav a .icon { height: 26px; width: 42px; padding-inline: 9px; border-radius: var
 nav a[aria-current] .icon { background: color-mix(in srgb, var(--accent), var(--surface) 76%); }
 .actions { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .workout-page { padding-top: 0; }
-.workout-header { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) 12px;
+.workout-header { position: sticky; top: var(--safe-top); z-index: 2; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) 12px;
   padding: 12px var(--gutter) 8px; border-bottom: 1px solid var(--line); }
 .workout-header h1 { font-size: 20px; margin-bottom: 8px; }
 .progress-label { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }

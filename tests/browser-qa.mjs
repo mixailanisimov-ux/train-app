@@ -118,14 +118,17 @@ try {
   await page.getByRole('heading',{name:'Прогресс',exact:true}).waitFor();
   const installation = await page.evaluate(async () => {
     const manifest = document.querySelector('link[rel="manifest"]').href;
-    const { id, start_url, icons } = await (await fetch(manifest)).json();
+    const { id, start_url, icons, theme_color, background_color } = await (await fetch(manifest)).json();
     const available = await Promise.all(icons.map(async icon =>
       (await fetch(new URL(icon.src, manifest))).headers.get('content-type')));
-    return { id, start_url, icons: icons.map(icon => icon.src), available };
+    return { id, start_url, icons, theme_color, background_color, available };
   });
   assert.equal(installation.id, './');
   assert.equal(installation.start_url, './');
-  assert.deepEqual(installation.icons, ['launcher-blue-v2-192.png', 'launcher-blue-v2-512.png', 'launcher-blue-v2-maskable-512.png']);
+  assert.equal(installation.theme_color, '#121310');
+  assert.equal(installation.background_color, '#121310');
+  assert.deepEqual(installation.icons.map(icon => icon.src), ['launcher-graphite-v3-192.png', 'launcher-graphite-v3-512.png']);
+  assert.ok(installation.icons.some(icon => icon.purpose.split(' ').includes('maskable')));
   assert.ok(installation.available.every(type => type === 'image/png'));
   await flow.close();
   console.log('Chrome / Pixel 7: история этапа 1, обновление после тренировки, 3 записи и офлайн-статистика');
@@ -171,6 +174,14 @@ try {
     await page.locator('#toast').waitFor({state:'hidden'});
     await nav(page,'План');
     await page.getByRole('button',{name:'Начать тренировку',exact:true}).waitFor();
+    const pageColors = await page.evaluate(() => ({
+      theme: [...document.querySelectorAll('meta[name="theme-color"]')].find(meta => !meta.media || matchMedia(meta.media).matches).content,
+      page: getComputedStyle(document.documentElement).backgroundColor,
+      nav: getComputedStyle(document.querySelector('nav')).backgroundColor,
+    }));
+    assert.equal(pageColors.theme, theme === 'dark' ? '#121310' : '#F9F9F5');
+    assert.equal(pageColors.page, theme === 'dark' ? 'rgb(18, 19, 16)' : 'rgb(249, 249, 245)');
+    assert.equal(pageColors.nav, pageColors.page);
     await screenshot(page,'home',theme,width);
     await start(page);
     const illustrations = page.locator('.block .exercise-media img');
