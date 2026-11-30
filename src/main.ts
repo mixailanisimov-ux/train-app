@@ -3,7 +3,7 @@ import type { Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
 import { importBackup, exportBackup } from './backup.js';
 import { recognizePhoto, compressPhoto } from './ocr.js';
-import { amount, figure, formattedDate, html, list, muscles, ru, summary } from './presentation.js';
+import { amount, exerciseMedia, figure, formattedDate, html, list, muscles, ru, summary } from './presentation.js';
 import { BodyMap, planMuscles } from './body-map.js';
 import { icon } from './icons.js';
 import { dateLabel, progressPage, progressState, weekdays } from './progress.js';
@@ -85,10 +85,15 @@ function photoUrl(blob: Blob) {
 }
 function workoutCard(plan: Plan) {
   const levels = planMuscles(plan.exercises.map(block => item(block.exercise_id)));
+  const date = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
+    .format(new Date(plan.date + 'T12:00:00'));
   return `<section class="lead">
-    <p class="muted">${formattedDate(plan.date)} · ${plan.type === 'strength' ? 'Силовая' : 'Кардио'} · ${plan.duration_min} мин</p>
-    <h1>${html(plan.title)}</h1>
-    ${BodyMap(levels, 'plan-map')}
+    <p class="lead-caption">Ближайшая тренировка</p>
+    <div class="lead-content"><div>
+      <h1>${html(plan.title)}</h1>
+      <p class="lead-meta">${date} · ${plan.duration_min} мин</p>
+      <p class="lead-meta">${plan.type === 'strength' ? 'Силовая' : 'Кардио'}</p>
+    </div>${BodyMap(levels, 'plan-map')}</div>
     ${button('start', 'Начать тренировку', 'primary', plan.id)}
   </section>`;
 }
@@ -121,12 +126,11 @@ function home() {
     ${button('resume', 'Продолжить', 'primary', session.id)}${button('finish', 'Завершить', '', session.id)}
     ${button('delete', 'Удалить', 'quiet', session.id)}</div></section>`).join('')}
     ${backupDue() ? '<div class="card"><a href="#settings">Сделать резервную копию · прошло две недели</a></div>' : ''}
-    <div class="section-heading"><h2>Ближайшая тренировка</h2></div>
     ${next ? workoutCard(next) : `<div class="card"><p>${loadingCatalogue ? 'Загружаю планы…' : catalogueLoaded ? 'Новых тренировок пока нет.' : 'Планы ещё не загружены. Подключись к интернету и обнови страницу.'}</p></div>`}
     <section class="section"><div class="section-heading"><h2>Эта неделя</h2><span class="week">${count} из 3</span></div><div class="week-grid">${dayCircles}</div></section>
     ${remaining.length > 1 ? `<section class="section"><h2>Другие планы</h2><div class="card">${remaining.filter(p => p.id !== next?.id).map(p =>
       `<div class="record"><span><strong>${html(p.title)}</strong><small>${formattedDate(p.date)}</small></span>${button('start', 'Начать', '', p.id)}</div>`).join('')}</div></section>` : ''}
-    <section class="section"><h2>Прошлые тренировки</h2><div class="history-list">${historyRows(3)}</div></section>`;
+    <section class="section"><div class="section-heading"><h2>Прошлые тренировки</h2><a class="section-link" href="#history">История ${icon('next')}</a></div><div class="history-list">${historyRows(3)}</div></section>`;
 }
 function field(label: string, kind: string, value: string, index = '', inputmode = 'text') {
   return `<label class="field"><span>${html(label)}</span><input data-field="${kind}" data-index="${index}"
@@ -139,12 +143,16 @@ function updateProgress() {
   const progress = document.querySelector<HTMLProgressElement>('#progress');
   const label = document.querySelector('#progress-label');
   if (progress && label) { progress.max = total; progress.value = done; label.textContent = `${done} из ${total}`; }
+  for (const group of app.querySelectorAll('.set-list')) {
+    const next = group.querySelector('.check[aria-pressed="false"]')?.closest('.set-row');
+    for (const row of group.querySelectorAll('.set-row')) row.classList.toggle('set-current', row === next);
+  }
 }
 function workout(session: Session) {
   return `<div class="workout-header"><h1>${html(session.plan.title)}</h1>
     <div class="progress-label"><span>Выполнено</span><strong id="progress-label"></strong></div>
     <progress id="progress" aria-label="Выполненные подходы и блоки"></progress></div>
-    ${session.plan.warmup.length ? `<details class="card warmup" open><summary>Разминка</summary>${list(session.plan.warmup)}</details>` : ''}
+    ${session.plan.warmup.length ? `<details class="card warmup"><summary>Разминка</summary>${list(session.plan.warmup)}</details>` : ''}
     ${session.plan.exercises.map((block, i) => {
       const log = session.blocks[i];
       const info = item(block.exercise_id);
@@ -161,19 +169,18 @@ function workout(session: Session) {
       return `<section class="block" data-block="${i}">
         <div class="block-heading"><h2>${html(name(block.exercise_id))}</h2>
         ${previous.length ? `<p class="last">В прошлый раз · ${html(previous.join(', '))}</p>` : ''}</div>
-        <div class="block-overview">${figure(info, 'block-' + i)}
+        <div class="block-overview">${exerciseMedia(info, 'block-' + i)}
         <div class="block-info">${'sets' in block
-          ? `<div class="tiles"><div><small>Подходы × повторы</small><strong>${block.sets} × ${html(block.reps)}</strong></div>
-          <div><small>Вес</small><strong>${html(block.weight_note ?? (block.target_weight === null ? '—' : ru(block.target_weight) + ' кг'))}</strong></div>
-          <div><small>Отдых</small><strong>${block.rest_sec} с</strong></div></div>`
+          ? `<div class="exercise-target"><strong>${block.sets} ${block.sets % 10 === 1 && block.sets % 100 !== 11 ? 'подход' : [2,3,4].includes(block.sets % 10) && ![12,13,14].includes(block.sets % 100) ? 'подхода' : 'подходов'} · ${html(block.reps)} повт.</strong>
+          <span>${html(block.weight_note ?? (block.target_weight === null ? 'Собственный вес' : ru(block.target_weight) + ' кг'))} · отдых ${block.rest_sec} с</span></div>`
           : `<p><strong>${block.duration_min} мин</strong> · ${html(block.target)}</p>`}
         ${boost ? `<p class="progression">Можно +${ru(boost)} кг</p>` : ''}
-        ${cueList.length || info ? `<details><summary>Техника и мышцы</summary>${list(cueList)}${info ? BodyMap(planMuscles([info]), 'detail-map') : ''}</details>` : ''}
+        ${cueList.length || info ? `<details><summary>Техника и мышцы</summary>${list(cueList)}${info?.illustration ? figure(info, 'technique-' + i) : ''}${info ? BodyMap(planMuscles([info]), 'detail-map') : ''}</details>` : ''}
         ${block.alternative ? `<p class="muted">Замена · ${html(name(block.alternative.exercise_id))} · ${html(block.alternative.note)}</p>` : ''}
         </div></div>
-        ${'sets' in block ? log.sets.map((set,j) => `<div class="set-row"><span class="set-label">${j+1}</span>
+        ${'sets' in block ? `<div class="set-list"><div class="set-columns" aria-hidden="true"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span></span></div>${log.sets.map((set,j) => `<div class="set-row"><span class="set-label">${j+1}</span>
           ${field('Вес, кг', 'weight', set.weight, String(j), 'decimal')}${field('Повторы', 'reps', set.reps, String(j), 'numeric')}
-          <button type="button" class="check" data-action="set" data-id="${j}" aria-label="Подход ${j+1} выполнен" aria-pressed="${set.done}">${icon('check')}</button></div>`).join('')
+          <button type="button" class="check" data-action="set" data-id="${j}" aria-label="Подход ${j+1} выполнен" aria-pressed="${set.done}"><span class="set-mark">${icon('check')}</span></button></div>`).join('')}</div>`
           : `<div class="cardio-fields">${block.log_fields.map(key => field(metrics[key] + (log.detected.includes(key) ? ' · проверь' : ''),
             'cardio', log.cardio[key] ?? '', key, ['pace_500m', 'duration_min'].includes(key) ? 'text' : 'decimal')).join('')}</div>
             <button type="button" data-action="cardio" aria-pressed="${log.done}" class="check cardio-check">${log.done ? 'Выполнено' : 'Готово'}</button>`}
@@ -237,7 +244,7 @@ function exercisePage(ex: Exercise) {
       return results ? [`<a class="record" href="#report/${html(session.id)}"><span>${formattedDate(session.plan.date)}</span><strong>${html(results)}</strong></a>`] : [];
     }));
   return `<a class="return" href="#exercises">${icon('prev')} Все упражнения</a><h1>${html(ex.name)}</h1><p class="muted">${html(ex.equipment)}</p>
-    <div class="card">${figure(ex, 'detail')}${BodyMap(planMuscles([ex]), 'detail-map')}<h2>Техника</h2>${list(ex.technique)}</div>
+    <div class="card">${exerciseMedia(ex, 'detail')}${BodyMap(planMuscles([ex]), 'detail-map')}<h2>Техника</h2>${list(ex.technique)}</div>
     <h2>Личная история</h2><div class="card">${logs.join('') || '<p class="muted">Записей пока нет.</p>'}</div>`;
 }
 function settings() {
@@ -274,6 +281,11 @@ function render(shift = false) {
   app.classList.toggle('workout-page', Boolean(active));
   app.innerHTML = (readyUpdate ? `<div class="card update">${canUpdate
     ? button('update', 'Обновить приложение') : 'Доступно обновление. Установи его после тренировки.'}</div>` : '') + content;
+  for (const image of app.querySelectorAll<HTMLImageElement>('.exercise-media img')) {
+    const showDiagram = () => image.closest('.exercise-media')?.classList.add('image-missing');
+    if (image.complete && !image.naturalWidth) showDiagram();
+    else image.addEventListener('error', showDiagram, { once: true });
+  }
   document.querySelectorAll('nav a').forEach(link => {
     const selected = link.getAttribute('href') === '#' + (page === 'report' ? 'history' : page === 'exercise' ? 'exercises' :
       page === 'workout' || !page ? 'home' : page);
@@ -314,7 +326,7 @@ function updateTimer() {
     return;
   }
   if (timer.hidden || !timer.querySelector('strong')) {
-    timer.innerHTML = `<div><span>Отдых</span><strong></strong></div><div class="actions">${button('extend', '+30 с')}${button('skip', 'Пропустить', 'quiet')}</div>`;
+    timer.innerHTML = `<div><span>Отдых</span><strong></strong></div><div class="actions">${button('extend', '+30 с', 'primary')}${button('skip', 'Пропустить', 'quiet')}</div>`;
     timer.hidden = false;
   }
   timer.querySelector('strong')!.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2,'0')}`;

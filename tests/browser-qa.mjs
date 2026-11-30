@@ -11,7 +11,7 @@ await mkdir(output, { recursive:true });
 const types = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css',
   '.json':'application/json', '.webmanifest':'application/manifest+json', '.png':'image/png',
-  '.svg':'image/svg+xml', '.gz':'application/gzip', '.wasm':'application/wasm',
+  '.jpg':'image/jpeg', '.svg':'image/svg+xml', '.gz':'application/gzip', '.wasm':'application/wasm',
 };
 const server = createServer(async (req,res) => {
   const url = new URL(req.url,'http://localhost');
@@ -173,10 +173,35 @@ try {
     await page.getByRole('button',{name:'Начать тренировку',exact:true}).waitFor();
     await screenshot(page,'home',theme,width);
     await start(page);
+    const illustrations = page.locator('.block .exercise-media img');
+    await illustrations.first().waitFor();
+    const assets = await illustrations.evaluateAll(async images => {
+      await Promise.all(images.map(image => { image.loading = 'eager'; return image.decode(); }));
+      return images.map(image => ({
+        source: new URL(image.currentSrc).pathname.split('/').at(-1),
+        naturalWidth: image.naturalWidth,
+        naturalHeight: image.naturalHeight,
+        cardHeight: image.parentElement.getBoundingClientRect().height,
+        fit: getComputedStyle(image).objectFit,
+      }));
+    });
+    assert.equal(assets.length, await page.locator('.block').count(), 'Every workout block has a dedicated illustration');
+    const portrait = assets.find(asset => asset.source === 'seated_dumbbell_press.jpg');
+    const landscape = assets.find(asset => asset.source === 'bench_press.jpg');
+    assert.ok(portrait.naturalHeight > portrait.naturalWidth);
+    assert.ok(landscape.naturalWidth > landscape.naturalHeight);
+    assert.equal(portrait.cardHeight, landscape.cardHeight);
+    assert.ok(portrait.cardHeight >= 228);
+    assert.ok(assets.every(asset => asset.fit === 'contain'));
     await page.locator('input[data-field="weight"]').first().fill('62,5');
     await page.getByRole('button',{name:'Подход 1 выполнен',exact:true}).first().click();
     await page.getByRole('button',{name:'Пропустить',exact:true}).waitFor();
     await screenshot(page,'workout',theme,width);
+    if (theme === 'dark' && width === 360) {
+      const portraitBlock = page.locator('.block', { has: page.locator('img[src$="seated_dumbbell_press.jpg"]') });
+      await portraitBlock.locator('.exercise-media').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(output, 'workout-portrait-dark-360.png'), animations: 'disabled' });
+    }
     await page.getByRole('button',{name:'Пропустить',exact:true}).click();
     await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
     await page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true}).waitFor();

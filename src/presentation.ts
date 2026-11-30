@@ -17,6 +17,15 @@ export const amount = (value: string) => Number(value.replace(',', '.'));
 export const ru = (value: string | number) => String(value).replace('.', ',');
 export const list = (values: string[]) => '<ul>' + values.map(value => '<li>' + html(value) + '</li>').join('') + '</ul>';
 
+export function exerciseMedia(exercise: Exercise | undefined, key: string) {
+  const diagram = figure(exercise, key);
+  if (!exercise?.illustration) return diagram;
+  return `<div class="exercise-media">
+    <img src="./exercises/${html(exercise.illustration)}" alt="Иллюстрация: ${html(exercise.name)}" loading="lazy" decoding="async">
+    ${diagram}
+  </div>`;
+}
+
 export function figure(exercise: Exercise | undefined, key: string) {
   const fig = exercise?.figure;
   if (!fig) return '';

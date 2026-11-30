@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { metrics } from '../src/types.ts';
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -17,6 +17,11 @@ for (const [i, ex] of exercises.entries()) {
   const at = field => `[${i}].${field}`;
   check(ex && id(ex.id) && !exerciseIds.has(ex.id), exerciseFile, at('id'));
   exerciseIds.add(ex.id);
+  if (ex.illustration !== undefined) {
+    check(typeof ex.illustration === 'string' && /^[a-z0-9_-]+\.jpg$/.test(ex.illustration)
+      && existsSync('public/exercises/' + ex.illustration), exerciseFile, at('illustration'));
+  }
+
   for (const key of ['name', 'equipment']) check(text(ex[key]), exerciseFile, at(key));
   for (const key of ['muscles_primary', 'muscles_secondary', 'technique']) check(strings(ex[key]), exerciseFile, at(key));
   if (ex.figure) {

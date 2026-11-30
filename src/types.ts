@@ -20,6 +20,7 @@ export interface Exercise {
   muscles_secondary: string[];
   technique: string[];
   figure?: Figure;
+  illustration?: string;
 }
 export const metrics = {
   distance_km: 'Расстояние, км', distance_m: 'Расстояние, м',
