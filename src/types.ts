@@ -30,6 +30,21 @@ export const metrics = {
   avg_incline_pct: 'Средний наклон, %', stroke_rate_spm: 'Частота, гребков/мин',
 };
 export type Metric = keyof typeof metrics;
+// Итоги тренировки с браслета (скриншот из Mi Fitness).
+export const bandMetrics = {
+  duration: 'Время, ч:мм:сс', kcal_active: 'Активные ккал', kcal_total: 'Всего ккал',
+  hr_avg: 'Средний пульс', hr_max: 'Максимальный пульс',
+  zone_light: 'Зона · лёгкая', zone_fatburn: 'Зона · жиросжигание', zone_aerobic: 'Зона · аэробная',
+  zone_anaerobic: 'Зона · анаэробная', zone_vo2max: 'Зона · МПК',
+  te_aerobic: 'Эффект · аэробный', te_anaerobic: 'Эффект · анаэробный',
+  load: 'Нагрузка, TL', recovery_h: 'Восстановление, ч',
+};
+export type BandMetric = keyof typeof bandMetrics;
+export interface Band {
+  values: Partial<Record<BandMetric, string>>;
+  detected: BandMetric[];
+  photo: Photo | null;
+}
 interface BlockBase {
   exercise_id: string;
   cues?: string[];
@@ -77,6 +92,7 @@ export interface Session {
   note: string;
   restUntil: number | null;
   blocks: BlockLog[];
+  band?: Band;
 }
 export function createSession(plan: Plan): Session {
   return {

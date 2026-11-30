@@ -261,3 +261,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
   .muscle-overview { display: grid; grid-template-columns: 1fr 2fr; align-items: start; gap: 24px; }
   .lead { padding: 24px; }
 }
+.band details { margin-top: 8px; }
+.band summary { font-weight: 650; padding: 8px 0; }
+.band-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.band .photo-grid { margin-top: 8px; }
+.report-tiles + .report-tiles { margin-top: -4px; }

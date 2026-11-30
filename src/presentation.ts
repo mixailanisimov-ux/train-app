@@ -73,6 +73,20 @@ export function summary(session: Session, history: Session[], name: (id: string)
     }
     lines.push(`${label}: ${entry}${log.note ? ' · ' + log.note : ''}`);
   });
+  const band = session.band?.values;
+  if (band && Object.values(band).some(Boolean)) {
+    const parts = [
+      band.duration && `время ${band.duration}`,
+      (band.hr_avg || band.hr_max) && `пульс ср. ${band.hr_avg ?? '—'} / макс. ${band.hr_max ?? '—'}`,
+      band.kcal_active && `${band.kcal_active} ккал активных${band.kcal_total ? ` (${band.kcal_total} всего)` : ''}`,
+      [band.zone_light, band.zone_fatburn, band.zone_aerobic, band.zone_anaerobic, band.zone_vo2max].some(Boolean) &&
+        `зоны: лёгкая ${band.zone_light ?? '—'}, жиросжигание ${band.zone_fatburn ?? '—'}, аэробная ${band.zone_aerobic ?? '—'}, анаэробная ${band.zone_anaerobic ?? '—'}, МПК ${band.zone_vo2max ?? '—'}`,
+      (band.te_aerobic || band.te_anaerobic) && `эффект ${band.te_aerobic ?? '—'} / ${band.te_anaerobic ?? '—'}`,
+      band.load && `нагрузка ${band.load} TL`,
+      band.recovery_h && `восстановление ${band.recovery_h} ч`,
+    ].filter(Boolean);
+    lines.push('Браслет (Mi Fitness): ' + parts.join(', '));
+  }
   if (session.note) lines.push('Заметки: ' + session.note);
   return { duration, sets: sets.length, tonnage, records, report: lines.join('\n') };
 }

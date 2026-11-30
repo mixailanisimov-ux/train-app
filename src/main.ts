@@ -1,8 +1,8 @@
-import { createSession, metrics } from './types.js';
-import type { Exercise, Metric, Plan, Session } from './types.js';
+import { bandMetrics, createSession, metrics } from './types.js';
+import type { BandMetric, Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
 import { importBackup, exportBackup } from './backup.js';
-import { recognizePhoto, compressPhoto } from './ocr.js';
+import { recognizePhoto, recognizeMiFitness, compressPhoto } from './ocr.js';
 import { amount, exerciseMedia, figure, formattedDate, html, list, muscles, ru, summary } from './presentation.js';
 import { BodyMap, planMuscles } from './body-map.js';
 import { icon } from './icons.js';
@@ -198,8 +198,31 @@ function workout(session: Session) {
         </section>`;
     }).join('')}
     ${session.plan.rules.length ? `<details class="card"><summary>Правила тренировки</summary>${list(session.plan.rules)}</details>` : ''}
+    ${bandCard(session)}
     <div class="card"><label class="field"><span>Заметка к тренировке</span><textarea data-field="session-note" rows="3">${html(session.note)}</textarea></label>
     <div class="actions">${button('finish', 'Завершить тренировку', 'primary', session.id)}</div></div>`;
+}
+const bandGroups: [string, BandMetric[]][] = [
+  ['Итоги', ['duration', 'kcal_active', 'kcal_total', 'hr_avg', 'hr_max']],
+  ['Время в пульсовых зонах', ['zone_light', 'zone_fatburn', 'zone_aerobic', 'zone_anaerobic', 'zone_vo2max']],
+  ['Тренировочный эффект', ['te_aerobic', 'te_anaerobic', 'load', 'recovery_h']],
+];
+function bandCard(session: Session) {
+  const band = session.band;
+  const values = band?.values ?? {};
+  const reading = busy.has(session.id + '/band');
+  const photo = band?.photo ? photoUrl(band.photo.blob) : '';
+  return `<section class="card band" data-band="${html(session.id)}"><h2>Браслет · Mi Fitness</h2>
+    <p class="muted">После тренировки сделай скриншот итогов в Mi Fitness — пульс, калории и зоны подставятся сами.</p>
+    <div class="actions photos"><label class="file-button">Скриншот Mi Fitness<input type="file" accept="image/*" data-band-photo
+      aria-label="Выбрать скриншот Mi Fitness"${reading ? ' disabled' : ''}></label>
+      ${reading ? '<span class="muted" role="status">Читаю скриншот…</span>' : ''}</div>
+    ${photo ? `<div class="photo-grid"><div><a href="${photo}" target="_blank" rel="noopener" aria-label="Открыть скриншот"><img src="${photo}" alt="Скриншот Mi Fitness"></a>
+      ${button('remove-band-photo', 'Удалить скриншот', 'quiet', session.id)}</div></div>` : ''}
+    ${bandGroups.map(([title, keys]) => `<details${keys.some(key => values[key]) || title === 'Итоги' ? ' open' : ''}><summary>${title}</summary>
+      <div class="band-fields">${keys.map(key => field(bandMetrics[key] + (band?.detected.includes(key) ? ' · проверь' : ''), 'band',
+        values[key] ?? '', key, key.startsWith('zone') || key === 'duration' ? 'text' : 'decimal')).join('')}</div></details>`).join('')}
+  </section>`;
 }
 function report(session: Session) {
   const info = summary(session, sessions, name);
@@ -207,6 +230,10 @@ function report(session: Session) {
   return `<h1>${html(session.plan.title)}</h1><p class="muted">${dateLabel(session.finished!)}</p>
     <div class="tiles report-tiles"><div><small>Длительность</small><strong>${info.duration} мин</strong></div>
     <div><small>Подходы</small><strong>${info.sets}</strong></div><div><small>Тоннаж</small><strong>${ru(info.tonnage)} кг</strong></div></div>
+    ${session.band?.values.hr_avg || session.band?.values.kcal_active ? `<div class="tiles report-tiles">
+      <div><small>Пульс ср. / макс.</small><strong>${html(session.band.values.hr_avg ?? '—')} / ${html(session.band.values.hr_max ?? '—')}</strong></div>
+      <div><small>Активные ккал</small><strong>${html(session.band.values.kcal_active ?? '—')}</strong></div>
+      <div><small>Нагрузка</small><strong>${html(session.band.values.load ?? '—')}</strong></div></div>` : ''}
     ${info.records.length ? `<div class="card new-records"><h2>Новые рекорды</h2>${list(info.records)}</div>` : ''}
     <div class="card"><h2>Отчёт</h2><pre>${html(info.report)}</pre>
     ${photos.length ? `${typeof navigator.share === 'function' ? '<label class="checkbox"><input type="checkbox" id="share-photos"> Добавить фото при отправке</label>' : ''}
@@ -216,6 +243,7 @@ function report(session: Session) {
       }).join('')}</div>` : ''}
     <div class="actions">${button('copy', 'Скопировать отчёт для Claude', 'primary', session.id)}
     ${typeof navigator.share === 'function' ? button('share', 'Поделиться отчётом', '', session.id) : ''}</div></div>
+    ${bandCard(session)}
     <div class="actions">${button('delete', 'Удалить из истории', 'quiet', session.id)}</div>`;
 }
 function exerciseCatalogue() {
@@ -336,7 +364,24 @@ function validSetValue(key: 'weight' | 'reps', value: string) {
   return key === 'weight' ? !value || /^\d+(?:[.,]\d+)?$/.test(value.trim()) && Number.isFinite(amount(value)) :
     /^\d+$/.test(value.trim()) && Number.isSafeInteger(amount(value)) && amount(value) > 0;
 }
+function bandSession(target: Element) {
+  const id = target.closest<HTMLElement>('[data-band]')?.dataset.band;
+  return sessions.find(session => session.id === id);
+}
 function setInput(target: HTMLInputElement | HTMLTextAreaElement) {
+  if (target.dataset.field === 'band') {
+    const session = bandSession(target);
+    if (!session) return;
+    const key = target.dataset.index as BandMetric;
+    session.band ??= { values: {}, detected: [], photo: null };
+    session.band.values[key] = target.value;
+    if (session.band.detected.includes(key)) {
+      session.band.detected = session.band.detected.filter(metric => metric !== key);
+      target.previousElementSibling!.textContent = bandMetrics[key];
+    }
+    void persist(session);
+    return;
+  }
   if (!active || !target.dataset.field) return;
   const { field, index } = target.dataset;
   const log = active.blocks[Number(target.closest<HTMLElement>('[data-block]')?.dataset.block)];
@@ -391,6 +436,34 @@ async function addPhoto(file: File, session: Session, index: number) {
       } else notify(Object.keys(recognized).length ? 'Заполненные поля сохранены' : 'Цифры прочитать не удалось. Впиши их вручную.');
     } catch { notify('Цифры прочитать не удалось. Фото сохранено.'); }
   } catch { notify('Не удалось сохранить фото.'); }
+  finally { busy.delete(key); render(); }
+}
+async function addBandPhoto(file: File, session: Session) {
+  const key = session.id + '/band';
+  if (busy.has(key)) return;
+  busy.add(key);
+  render();
+  try {
+    // Скриншот не сжимаем: мелкие серые цифры зон после сжатия не читаются.
+    const blob = file.type === 'image/jpeg' || file.type === 'image/png' ? file : await compressPhoto(file);
+    session.band ??= { values: {}, detected: [], photo: null };
+    session.band.photo = { id: crypto.randomUUID(), blob };
+    await persist(session);
+    render();
+    try {
+      const recognized = await recognizeMiFitness(blob);
+      if (!sessions.includes(session)) return;
+      let applied = 0;
+      for (const [field, value] of Object.entries(recognized) as [BandMetric, string][]) {
+        if (!value || session.band.values[field]) continue;
+        session.band.values[field] = value;
+        if (!session.band.detected.includes(field)) session.band.detected.push(field);
+        applied += 1;
+      }
+      await persist(session);
+      notify(applied ? `Распознано значений: ${applied}. Проверь их.` : 'Цифры прочитать не удалось. Впиши их вручную.');
+    } catch { notify('Цифры прочитать не удалось. Скриншот сохранён.'); }
+  } catch { notify('Не удалось сохранить скриншот.'); }
   finally { busy.delete(key); render(); }
 }
 async function doAction(event: MouseEvent) {
@@ -463,10 +536,14 @@ async function doAction(event: MouseEvent) {
     log.photos = log.photos.filter(photo => photo.id !== id);
     await persist(active);
     render();
+  } else if (action === 'remove-band-photo' && session?.band?.photo && confirm('Удалить скриншот? Цифры останутся.')) {
+    session.band.photo = null;
+    await persist(session);
+    render();
   } else if ((action === 'copy' || action === 'share') && session) {
     const { report: text } = summary(session, sessions, name);
     const withPhotos = document.querySelector<HTMLInputElement>('#share-photos')?.checked;
-    const files = withPhotos ? session.blocks.flatMap(block => block.photos).map((photo, index) =>
+    const files = withPhotos ? [...session.blocks.flatMap(block => block.photos), ...(session.band?.photo ? [session.band.photo] : [])].map((photo, index) =>
       new File([photo.blob], `тренировка-${index+1}.jpg`, { type: 'image/jpeg' })) : [];
     if (action === 'share' && navigator.share) {
       const withFiles = files.length > 0 && navigator.canShare?.({ files });
@@ -511,7 +588,10 @@ async function onChange(event: Event) {
     steps[target.id] = target.value;
     await saveSetting(db, 'weight-steps', steps);
   } else if (target instanceof HTMLInputElement && target.files?.length) {
-    if (target.hasAttribute('data-photo') && active) {
+    if (target.hasAttribute('data-band-photo')) {
+      const session = bandSession(target);
+      if (session) await addBandPhoto(target.files[0], session);
+    } else if (target.hasAttribute('data-photo') && active) {
       await addPhoto(target.files[0], active, Number(target.closest<HTMLElement>('[data-block]')?.dataset.block));
     } else if (target.id === 'import') {
       try {

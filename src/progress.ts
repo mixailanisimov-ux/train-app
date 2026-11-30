@@ -141,6 +141,11 @@ export function progressPage(sessions: Session[], lookup: (id: string) => Exerci
   const distance = (b: Completed['blocks'][number]['cardio']) =>
     numberFrom(b.distance_km) ?? (numberFrom(b.distance_m) === null ? null : numberFrom(b.distance_m)! / 1000);
   const records = recordList(history,name);
+  const band = (get: (values: NonNullable<Session['band']>['values']) => number | null): Point[] =>
+    period.flatMap(session => {
+      const value = session.band ? get(session.band.values) : null;
+      return value !== null && value > 0 ? [{ at: session.finished, value }] : [];
+    });
   return `<h1>Прогресс</h1><div class="stats-overview"><div><small>Тренировок за месяц</small><strong>${monthCount}</strong></div>
     <div><small>Недель подряд · 3 тренировки</small><strong>${streak}</strong></div>
     <div class="wide"><small>Тоннаж за неделю</small><strong>${digits(weekTotal)} кг</strong>
@@ -169,5 +174,9 @@ export function progressPage(sessions: Session[], lookup: (id: string) => Exerci
     ${chart('Дорожка · средняя скорость, км/ч',[{name:'Скорость',points:cardio('treadmill', b => numberFrom(b.avg_speed_kmh))}])}
     ${chart('Дистанция, км',[{name:'Дорожка',points:cardio('treadmill',distance)},{name:'Гребля',points:cardio('rower',distance)}])}
     ${chart('Гребля · средняя мощность, Вт',[{name:'Мощность',points:cardio('rower', b => numberFrom(b.avg_watts))}])}
-    ${chart('Гребля · мощность с экрана, Вт',[{name:'Мощность',points:cardio('rower', b => numberFrom(b.watts))}])}</section>`;
+    ${chart('Гребля · мощность с экрана, Вт',[{name:'Мощность',points:cardio('rower', b => numberFrom(b.watts))}])}</section>
+    <section class="stats-section"><h2>Пульс и калории</h2><p class="muted">По скриншотам Mi Fitness</p>
+    ${chart('Пульс, уд/мин',[{name:'Средний',points:band(b => numberFrom(b.hr_avg))},{name:'Максимальный',points:band(b => numberFrom(b.hr_max))}])}
+    ${chart('Активные калории, ккал',[{name:'Ккал',points:band(b => numberFrom(b.kcal_active))}])}
+    ${chart('Тренировочная нагрузка, TL',[{name:'Нагрузка',points:band(b => numberFrom(b.load))}])}</section>`;
 }

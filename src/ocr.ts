@@ -1,4 +1,4 @@
-import type { Metric } from './types.js';
+import type { BandMetric, Metric } from './types.js';
 
 const seconds = (time: string) => time.split(':').reduce((sum, unit) => sum * 60 + Number(unit), 0);
 const time = (value: number) => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
@@ -245,5 +245,119 @@ export async function compressPhoto(file: File): Promise<Blob> {
     ));
   } finally {
     image.close();
+  }
+}
+
+// ---------- Mi Fitness: итоговый экран тренировки ----------
+
+const bandLimits: Partial<Record<BandMetric, [number, number]>> = {
+  kcal_active: [1, 5000], kcal_total: [1, 6000], hr_avg: [40, 230], hr_max: [40, 240],
+  te_aerobic: [0, 5], te_anaerobic: [0, 5], load: [0, 600], recovery_h: [0, 120],
+};
+const hms = '(\\d{1,2}:\\d{2}:\\d{2})';
+
+export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>> {
+  const text = raw.replace(/\r/g, '').replace(/(\d)\s*:\s*(\d)/g, '$1:$2');
+  const lower = text.toLowerCase();
+  const out: Partial<Record<BandMetric, string>> = {};
+  // «01:21:04 939 ккал 140 BPM» — время, всего ккал и средний пульс в одной строке.
+  const head = lower.match(new RegExp(hms + '\\s+(\\d{2,4})\\s*к\\S*\\s+(\\d{2,3})'));
+  if (head) {
+    out.duration = head[1];
+    out.kcal_total = head[2];
+    out.hr_avg = head[3];
+    // Активные калории — крупное число перед этой строкой («810 ккал», OCR иногда пишет «81 0»).
+    const before = lower.slice(0, head.index);
+    const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})\s*к/g)].at(-1);
+    if (active) out.kcal_active = active[1].replace(/ /g, '');
+  } else {
+    const time = lower.match(new RegExp(hms));
+    if (time) out.duration = time[1];
+  }
+  // «Пульс, BPM» → «140 178»: средний и максимальный.
+  const pulse = lower.match(/пульс,?\s*[bв][pр][mм]\s*\n+\s*(\d{2,3})\s+(\d{2,3})/);
+  if (pulse) { out.hr_avg ??= pulse[1]; out.hr_max = pulse[2]; }
+  // «Тренировочный эффект» → «4.8 1.6».
+  const effect = lower.match(/эффект[^\n]*\n(?:[^\n]*\n)??\s*(\d[.,]\d)\s+(\d[.,]\d)/);
+  if (effect) { out.te_aerobic = effect[1].replace(',', '.'); out.te_anaerobic = effect[2].replace(',', '.'); }
+  // Строка над «Тренировочная нагрузка … Восстановление»: «136 TL 62 ч».
+  const load = lower.match(/(\d{1,3})\s*(?:tl|т\S?)?\.?\s+(\d{1,3})\s*(?:ч|\.)?\s*\n[^\n]*нагрузк/);
+  if (load) { out.load = load[1]; out.recovery_h = load[2]; }
+  for (const [key, range] of Object.entries(bandLimits) as [BandMetric, [number, number]][]) {
+    const value = out[key];
+    if (value === undefined) continue;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < range[0] || n > range[1]) delete out[key];
+  }
+  if (out.hr_avg && out.hr_max && Number(out.hr_max) < Number(out.hr_avg)) delete out.hr_max;
+  return out;
+}
+
+const seconds3 = (value: string) => value.split(':').reduce((sum, unit) => sum * 60 + Number(unit), 0);
+// Время в пульсовых зонах — пять значений чч:мм:сс у правого края. Ось графика (тоже время) отсекаем по сумме.
+export function parseZones(raw: string, duration?: string): Partial<Record<BandMetric, string>> {
+  const total = duration ? seconds3(duration) : Infinity;
+  const times = [...raw.matchAll(/(\d{2})\D?(\d{2})\D(\d{2})/g)]
+    .map(m => `${m[1]}:${m[2]}:${m[3]}`)
+    .filter(t => { const s = seconds3(t); return Number(t.slice(3, 5)) < 60 && Number(t.slice(6)) < 60 && s > 0 && s < total; });
+  if (times.length < 5) return {};
+  const zones = times.slice(-5);
+  const sum = zones.reduce((acc, t) => acc + seconds3(t), 0);
+  if (Number.isFinite(total) && Math.abs(sum - total) > total * 0.1) return {};
+  const keys: BandMetric[] = ['zone_light', 'zone_fatburn', 'zone_aerobic', 'zone_anaerobic', 'zone_vo2max'];
+  return Object.fromEntries(keys.map((key, i) => [key, zones[i]]));
+}
+
+// Бинаризация под тёмную или светлую тему: текст — чёрный, фон — белый.
+async function binarize(blob: Blob, crop: { x: number } | null, maxScale: number, mode: 'main' | 'dim'): Promise<Blob> {
+  const image = await createImageBitmap(blob);
+  try {
+    const sx = crop ? Math.round(image.width * crop.x) : 0;
+    const sw = image.width - sx;
+    const scale = Math.min(maxScale, 1800 / sw, 16000 / image.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(sw * scale);
+    canvas.height = Math.round(image.height * scale);
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return blob;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, sx, 0, sw, image.height, 0, 0, canvas.width, canvas.height);
+    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    const levels = new Uint8Array(px.length / 4);
+    const histogram = new Array<number>(256).fill(0);
+    for (let i = 0; i < levels.length; i++) {
+      levels[i] = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+      histogram[levels[i]] += 1;
+    }
+    let median = 0;
+    for (let v = 0, acc = 0; v < 256; v++) { acc += histogram[v]; if (acc >= levels.length / 2) { median = v; break; } }
+    const dark = median < 128;
+    const threshold = dark ? (mode === 'main' ? 90 : median + 18) : (mode === 'main' ? 165 : median - 18);
+    for (let i = 0; i < levels.length; i++) {
+      const ink = dark ? levels[i] > threshold : levels[i] < threshold;
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = ink ? 0 : 255;
+    }
+    context.putImageData(frame, 0, 0);
+    return await new Promise<Blob>(resolve => canvas.toBlob(result => resolve(result ?? blob), 'image/png'));
+  } finally {
+    image.close();
+  }
+}
+
+export async function recognizeMiFitness(blob: Blob) {
+  const root = new URL('./ocr/', window.location.href).href;
+  await loadOcr(root);
+  if (!window.Tesseract) throw new Error('Модуль распознавания недоступен');
+  const worker = await window.Tesseract.createWorker(['rus', 'eng'], 1, {
+    workerPath: root + 'worker.min.js', corePath: root, langPath: root, workerBlobURL: false,
+  });
+  try {
+    const main = parseMiFitness((await worker.recognize(await binarize(blob, null, 3, 'main'))).data.text);
+    await worker.setParameters({ tessedit_pageseg_mode: '11' });
+    const zones = parseZones((await worker.recognize(await binarize(blob, { x: 0.785 }, 5, 'dim'))).data.text, main.duration);
+    return { ...main, ...zones };
+  } finally {
+    await worker.terminate();
   }
 }

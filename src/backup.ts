@@ -1,4 +1,4 @@
-import { metrics } from './types.js';
+import { bandMetrics, metrics } from './types.js';
 import type { Session } from './types.js';
 
 function encode(blob: Blob): Promise<string> {
@@ -21,6 +21,8 @@ export async function exportBackup(sessions: Session[], includePhotos: boolean) 
           ? await Promise.all(block.photos.map(async photo => ({ id: photo.id, data: await encode(photo.blob) })))
           : [],
       }))),
+      ...(session.band ? { band: { ...session.band,
+        photo: includePhotos && session.band.photo ? { id: session.band.photo.id, data: await encode(session.band.photo.blob) } : null } } : {}),
     }))),
   });
 }
@@ -39,6 +41,14 @@ function validSession(raw: unknown): boolean {
       !Array.isArray(raw.blocks) || raw.blocks.length !== plan.exercises.length ||
       !finite(raw.started) || !(raw.finished === null || (finite(raw.finished) && raw.finished >= raw.started)) ||
       !(raw.restUntil === null || finite(raw.restUntil)) || !string(raw.note)) return false;
+  if (raw.band !== undefined) {
+    const band = raw.band;
+    if (!object(band) || !object(band.values) ||
+        !Object.entries(band.values).every(([key, val]) => Object.hasOwn(bandMetrics, key) && string(val)) ||
+        !Array.isArray(band.detected) || !band.detected.every(x => string(x) && Object.hasOwn(bandMetrics, x)) ||
+        !(band.photo === null || (object(band.photo) && string(band.photo.id) && string(band.photo.data) &&
+          /^data:image\/jpeg;base64,[\w+/]+=*$/i.test(band.photo.data)))) return false;
+  }
   const blocks = raw.blocks;
   return plan.exercises.every((item, i) => {
     if (!object(item) || !string(item.exercise_id) || (item.cues !== undefined && !strings(item.cues))) return false;
@@ -66,10 +76,15 @@ export async function importBackup(content: string): Promise<Session[]> {
       new Set(data.sessions.map((item: Session) => item.id)).size !== data.sessions.length) {
     throw new Error('Этот файл не похож на резервную копию приложения');
   }
-  return data.sessions.map((session: Omit<Session, 'blocks'> & {
+  const decode = (data: string) =>
+    new Blob([Uint8Array.from(atob(data.split(',')[1]), char => char.charCodeAt(0))], { type: 'image/jpeg' });
+  return data.sessions.map((session: Omit<Session, 'blocks' | 'band'> & {
+    band?: Omit<NonNullable<Session['band']>, 'photo'> & { photo: { id: string; data: string } | null };
     blocks: (Omit<Session['blocks'][number], 'photos'> & { photos: { id: string; data: string }[] })[];
   }) => ({
     ...session,
+    ...(session.band ? { band: { ...session.band,
+      photo: session.band.photo ? { id: session.band.photo.id, blob: decode(session.band.photo.data) } : null } } : {}),
     blocks: session.blocks.map(block => ({
       ...block,
       photos: block.photos.map(photo => ({
