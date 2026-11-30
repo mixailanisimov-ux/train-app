@@ -93,7 +93,7 @@ function loadOcr(root: string) {
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
 async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
-  columns: [number, number] = [0, 1], border = 0, binary = false): Promise<Blob> {
+  columns: [number, number] = [0, 1], border = 0): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
     const top = Math.round(image.height * region[0]);
@@ -128,8 +128,7 @@ async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
     }
     const range = Math.max(1, high - low);
     for (let i = 0; i < gray.length; i++) {
-      const stretched = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
-      const v = binary ? (stretched > 135 ? 255 : 0) : stretched;
+      const v = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
       px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
     }
     context.putImageData(frame, border, border);
@@ -142,36 +141,29 @@ async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
 // На Matrix у мощности и частоты отдельные ячейки в одной строке.
 async function rowerMetrics(worker: Worker, blob: Blob) {
   const layouts: { band: [number, number]; watts: [number, number]; rate: [number, number]; unitEnd: number }[] = [
-    { band: [.668, .751], watts: [.09, .258], rate: [.634, .749], unitEnd: .93 },
-    { band: [.596, .641], watts: [.296, .358], rate: [.482, .533], unitEnd: .598 },
+    { band: [.668, .751], watts: [.09, .258], rate: [.626, .739], unitEnd: .93 },
+    { band: [.596, .641], watts: [.296, .358], rate: [.474, .523], unitEnd: .598 },
   ];
-  const readCell = async (band: [number, number], columns: [number, number], zoom: number, binary = false) =>
-    (await worker.recognize(await enhance(blob, band, zoom, columns, 14, binary))).data;
+  const readCell = async (band: [number, number], columns: [number, number], zoom: number) =>
+    (await worker.recognize(await enhance(blob, band, zoom, columns, 14))).data;
   for (const { band, watts, rate, unitEnd } of layouts) {
     await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
     const power = (await readCell(band, watts, 5)).text.trim();
     if (!/^\d{2,3}$/.test(power) || !plausible({ watts: power }).watts) continue;
 
-    const candidates: { value: string; confidence: number }[] = [];
-    const add = (value: string | undefined, confidence: number) => {
-      if (value && plausible({ stroke_rate_spm: value }).stroke_rate_spm) candidates.push({ value, confidence });
-    };
-    const unitColumns: [number, number] = [rate[0] - .015, unitEnd];
-    for (const mode of ['7', '8']) {
-      await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789spmSPM' });
-      const readout = await readCell(band, unitColumns, 4, mode === '8');
-      add(readout.text.trim().match(/^(\d{2})\s*spm$/i)?.[1], readout.confidence + 12);
+    // Обрезаем единицу измерения вплотную: на этом ЖК-экране она почти касается второй цифры.
+    const digits = await readCell(band, rate, 4);
+    const value = digits.text.trim();
+    if (digits.confidence >= 50 && /^\d{2}$/.test(value) && plausible({ stroke_rate_spm: value }).stroke_rate_spm) {
+      return { watts: power, stroke_rate_spm: value };
     }
-    await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
-    for (const [columns, zoom, binary] of [
-      [rate, 5, false], [rate, 4, true], [[rate[0] - .008, rate[1] - .01], 4, false],
-      [[rate[0] - .008, rate[1] + .015], 4, true],
-    ] as [[number, number], number, boolean][]) {
-      const readout = await readCell(band, columns, zoom, binary);
-      add(readout.text.trim().match(/^\d{2}$/)?.[0], readout.confidence);
+
+    await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789spmSPM' });
+    const withUnit = await readCell(band, [rate[0], unitEnd], 4);
+    const cadence = withUnit.text.trim().match(/^(\d{2})\s*spm$/i)?.[1];
+    if (withUnit.confidence >= 40 && cadence && plausible({ stroke_rate_spm: cadence }).stroke_rate_spm) {
+      return { watts: power, stroke_rate_spm: cadence };
     }
-    const best = candidates.sort((a, b) => b.confidence - a.confidence)[0];
-    if (best) return { watts: power, stroke_rate_spm: best.value };
   }
   return {};
 }

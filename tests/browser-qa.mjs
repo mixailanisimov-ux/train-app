@@ -121,18 +121,6 @@ try {
 
   const photos = await browser.newContext({...devices['Pixel 7']});
   const photo = await photos.newPage();
-  photo.on('console', message => { if (message.text().startsWith('OCR trace ')) console.log(message.text()); });
-  await photo.addInitScript(() => {
-    window.Worker = class extends window.Worker {
-      constructor(...args) {
-        super(...args);
-        this.addEventListener('message', ({ data }) => {
-          const result = data?.data;
-          if (result && typeof result.text === 'string') console.log('OCR trace ' + JSON.stringify([result.text, result.confidence]));
-        });
-      }
-    };
-  });
   const draft = {id:photoPlan.id,plan:photoPlan,started:Date.now(),finished:null,note:'',restUntil:null,
     blocks:photoPlan.exercises.map(() => ({sets:[],cardio:{},detected:[],done:false,note:'',photos:[]}))};
   await photo.goto(base + '/photo/');
@@ -142,8 +130,8 @@ try {
   const photoFailures = [];
   let index = 0;
   for (const [file, expected] of [
-    ['matrix-treadmill.jpg',{duration_min:'23:23',distance_km:'3.48',avg_speed_kmh:'9.0'}],
-    ['matrix-rower.jpg',{duration_min:'10:10',distance_m:'2316',pace_500m:'2:12',watts:'170',stroke_rate_spm:'25'}],
+    ['matrix-treadmill.jpg',{duration_min:'23:23',distance_km:'3.48',avg_speed_kmh:'9.0',avg_incline_pct:'0.9',kcal:'270'}],
+    ['matrix-rower.jpg',{duration_min:'10:10',distance_m:'2316',pace_500m:'2:12',watts:'170',stroke_rate_spm:'25',kcal:'141'}],
   ]) {
     const block = photo.locator(`[data-block="${index++}"]`);
     await block.locator('input[data-photo]:not([capture])').setInputFiles(resolve('tests/photos',file));
