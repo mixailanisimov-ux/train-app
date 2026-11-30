@@ -116,6 +116,17 @@ try {
   assert.equal(await page.locator('.record').count(),3);
   await nav(page,'Прогресс');
   await page.getByRole('heading',{name:'Прогресс',exact:true}).waitFor();
+  const installation = await page.evaluate(async () => {
+    const manifest = document.querySelector('link[rel="manifest"]').href;
+    const { id, start_url, icons } = await (await fetch(manifest)).json();
+    const available = await Promise.all(icons.map(async icon =>
+      (await fetch(new URL(icon.src, manifest))).headers.get('content-type')));
+    return { id, start_url, icons: icons.map(icon => icon.src), available };
+  });
+  assert.equal(installation.id, './');
+  assert.equal(installation.start_url, './');
+  assert.deepEqual(installation.icons, ['launcher-blue-v2-192.png', 'launcher-blue-v2-512.png', 'launcher-blue-v2-maskable-512.png']);
+  assert.ok(installation.available.every(type => type === 'image/png'));
   await flow.close();
   console.log('Chrome / Pixel 7: история этапа 1, обновление после тренировки, 3 записи и офлайн-статистика');
 

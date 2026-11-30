@@ -37,9 +37,9 @@ self.addEventListener('fetch', event => {
   if (path === 'sw.js' || path.startsWith('docs/screenshots/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    if (path.startsWith('data/')) {
+    if (path === 'manifest.webmanifest' || path.startsWith('data/')) {
       try {
-        const response = await fetch(request, { signal: AbortSignal.timeout(3000) });
+        const response = await fetch(request, { cache: path === 'manifest.webmanifest' ? 'no-cache' : request.cache, signal: AbortSignal.timeout(3000) });
         if (response.ok) {
           await cache.put(request, response.clone()).catch(() => {});
           return response;
