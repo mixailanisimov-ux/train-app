@@ -7,7 +7,8 @@ import { amount, exerciseMedia, figure, formattedDate, html, list, muscles, ru, 
 import { BodyMap, planMuscles } from './body-map.js';
 import { icon } from './icons.js';
 import { dateLabel, progressPage, progressState, weekdays } from './progress.js';
-import { completed, dayKey, daysOfWeek, progression, weekSessions, weekStart } from './statistics.js';
+import { historyPage, historyState, reportPage, sessionIdsWithRecords } from './history.js';
+import { completed, dayKey, daysOfWeek, progression, sessionRecords, weekSessions, weekStart } from './statistics.js';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const state = document.querySelector<HTMLElement>('#save-state')!;
@@ -224,27 +225,19 @@ function bandCard(session: Session) {
         values[key] ?? '', key, key.startsWith('zone') || key === 'duration' ? 'text' : 'decimal')).join('')}</div></details>`).join('')}
   </section>`;
 }
+function context() {
+  return { sessions, item, name, photoUrl, button };
+}
 function report(session: Session) {
   const info = summary(session, sessions, name);
-  const photos = session.blocks.flatMap(block => block.photos);
-  return `<h1>${html(session.plan.title)}</h1><p class="muted">${dateLabel(session.finished!)}</p>
-    <div class="tiles report-tiles"><div><small>Длительность</small><strong>${info.duration} мин</strong></div>
-    <div><small>Подходы</small><strong>${info.sets}</strong></div><div><small>Тоннаж</small><strong>${ru(info.tonnage)} кг</strong></div></div>
-    ${session.band?.values.hr_avg || session.band?.values.kcal_active ? `<div class="tiles report-tiles">
-      <div><small>Пульс ср. / макс.</small><strong>${html(session.band.values.hr_avg ?? '—')} / ${html(session.band.values.hr_max ?? '—')}</strong></div>
-      <div><small>Активные ккал</small><strong>${html(session.band.values.kcal_active ?? '—')}</strong></div>
-      <div><small>Нагрузка</small><strong>${html(session.band.values.load ?? '—')}</strong></div></div>` : ''}
-    ${info.records.length ? `<div class="card new-records"><h2>Новые рекорды</h2>${list(info.records)}</div>` : ''}
-    <div class="card"><h2>Отчёт</h2><pre>${html(info.report)}</pre>
-    ${photos.length ? `${typeof navigator.share === 'function' ? '<label class="checkbox"><input type="checkbox" id="share-photos"> Добавить фото при отправке</label>' : ''}
-      <div class="photo-grid">${photos.map(photo => {
-        const url = photoUrl(photo.blob);
-        return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Фото из тренировки"></a>`;
-      }).join('')}</div>` : ''}
-    <div class="actions">${button('copy', 'Скопировать отчёт для Claude', 'primary', session.id)}
-    ${typeof navigator.share === 'function' ? button('share', 'Поделиться отчётом', '', session.id) : ''}</div></div>
-    ${bandCard(session)}
-    <div class="actions">${button('delete', 'Удалить из истории', 'quiet', session.id)}</div>`;
+  const band = bandCard(session);
+  const filled = session.band && Object.values(session.band.values).some(Boolean);
+  return reportPage(session as Session & { finished: number }, context(), {
+    records: info.records,
+    recordIds: sessionIdsWithRecords(sessionRecords(session, sessions)),
+    text: info.report,
+    band: filled ? `<details class="band-wrap"><summary>Данные браслета · изменить или загрузить скриншот</summary>${band}</details>` : band,
+  });
 }
 function exerciseCatalogue() {
   return `<h1>Упражнения</h1><div class="card filters"><label class="field"><span>Поиск</span><input id="query" type="search" placeholder="Название или оборудование"></label>
@@ -298,7 +291,7 @@ function render(shift = false) {
   photoUrls = [];
   let content: string;
   if (active) content = workout(active);
-  else if (page === 'history') content = `<h1>История</h1><div class="card">${historyRows()}</div>`;
+  else if (page === 'history') content = historyPage(context());
   else if (page === 'report' && session?.finished != null) content = report(session);
   else if (page === 'exercises') content = exerciseCatalogue();
   else if (page === 'exercise' && item(id)) content = exercisePage(item(id)!);
@@ -470,6 +463,12 @@ async function doAction(event: MouseEvent) {
   const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
   if (!target) return;
   const { action, id } = target.dataset;
+  if (action === 'history-week' || action === 'history-filter') {
+    if (action === 'history-week') historyState.weekOffset = Math.min(0, historyState.weekOffset + Number(id));
+    else historyState.filter = id as typeof historyState.filter;
+    render();
+    return;
+  }
   if (action?.startsWith('progress-')) {
     if (action === 'progress-week') progressState.weekOffset += Number(id);
     if (action === 'progress-month') { progressState.monthOffset += Number(id); progressState.day = ''; }

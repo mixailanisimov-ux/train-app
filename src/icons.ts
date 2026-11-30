@@ -4,6 +4,7 @@ const paths = {
   progress: '<path d="M3 3v18h18M7 15l4-5 4 3 5-7"/><path d="M16 6h4v4"/>',
   exercises: '<path d="M6 12h12M3 10v4m18-4v4M6 8v8m12-8v8"/>',
   settings: '<path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   prev: '<path d="m15 6-6 6 6 6"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
