@@ -65,7 +65,7 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
 
 interface Worker {
   setParameters(parameters: { tessedit_pageseg_mode: string; tessedit_char_whitelist?: string }): Promise<unknown>;
-  recognize(image: Blob): Promise<{ data: { text: string } }>;
+  recognize(image: Blob): Promise<{ data: { text: string; confidence: number } }>;
   terminate(): Promise<unknown>;
 }
 declare global {
@@ -93,7 +93,7 @@ function loadOcr(root: string) {
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
 async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
-  columns: [number, number] = [0, 1], border = 0): Promise<Blob> {
+  columns: [number, number] = [0, 1], border = 0, binary = false): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
     const top = Math.round(image.height * region[0]);
@@ -128,7 +128,8 @@ async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
     }
     const range = Math.max(1, high - low);
     for (let i = 0; i < gray.length; i++) {
-      const v = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
+      const stretched = Math.max(0, Math.min(255, (gray[i] - low) * 255 / range));
+      const v = binary ? (stretched > 135 ? 255 : 0) : stretched;
       px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
     }
     context.putImageData(frame, border, border);
@@ -140,20 +141,37 @@ async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
 
 // На Matrix у мощности и частоты отдельные ячейки в одной строке.
 async function rowerMetrics(worker: Worker, blob: Blob) {
-  const layouts: { band: [number, number]; watts: [number, number]; rate: [number, number] }[] = [
-    { band: [.668, .751], watts: [.09, .258], rate: [.634, .749] },
-    { band: [.596, .641], watts: [.296, .358], rate: [.482, .533] },
+  const layouts: { band: [number, number]; watts: [number, number]; rate: [number, number]; unitEnd: number }[] = [
+    { band: [.668, .751], watts: [.09, .258], rate: [.634, .749], unitEnd: .93 },
+    { band: [.596, .641], watts: [.296, .358], rate: [.482, .533], unitEnd: .598 },
   ];
-  await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
-  const readCell = async (band: [number, number], columns: [number, number]) =>
-    (await worker.recognize(await enhance(blob, band, 5, columns, 14))).data.text.trim();
-  for (const { band, watts, rate } of layouts) {
-    const power = await readCell(band, watts);
-    const cadence = await readCell(band, rate);
-    if (/^\d{2,3}$/.test(power) && /^\d{2}$/.test(cadence)) {
-      const result = plausible({ watts: power, stroke_rate_spm: cadence });
-      if (result.watts && result.stroke_rate_spm) return result;
+  const readCell = async (band: [number, number], columns: [number, number], zoom: number, binary = false) =>
+    (await worker.recognize(await enhance(blob, band, zoom, columns, 14, binary))).data;
+  for (const { band, watts, rate, unitEnd } of layouts) {
+    await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+    const power = (await readCell(band, watts, 5)).text.trim();
+    if (!/^\d{2,3}$/.test(power) || !plausible({ watts: power }).watts) continue;
+
+    const candidates: { value: string; confidence: number }[] = [];
+    const add = (value: string | undefined, confidence: number) => {
+      if (value && plausible({ stroke_rate_spm: value }).stroke_rate_spm) candidates.push({ value, confidence });
+    };
+    const unitColumns: [number, number] = [rate[0] - .015, unitEnd];
+    for (const mode of ['7', '8']) {
+      await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789spmSPM' });
+      const readout = await readCell(band, unitColumns, 4, mode === '8');
+      add(readout.text.trim().match(/^(\d{2})\s*spm$/i)?.[1], readout.confidence + 12);
     }
+    await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+    for (const [columns, zoom, binary] of [
+      [rate, 5, false], [rate, 4, true], [[rate[0] - .008, rate[1] - .01], 4, false],
+      [[rate[0] - .008, rate[1] + .015], 4, true],
+    ] as [[number, number], number, boolean][]) {
+      const readout = await readCell(band, columns, zoom, binary);
+      add(readout.text.trim().match(/^\d{2}$/)?.[0], readout.confidence);
+    }
+    const best = candidates.sort((a, b) => b.confidence - a.confidence)[0];
+    if (best) return { watts: power, stroke_rate_spm: best.value };
   }
   return {};
 }

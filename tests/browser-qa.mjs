@@ -121,6 +121,18 @@ try {
 
   const photos = await browser.newContext({...devices['Pixel 7']});
   const photo = await photos.newPage();
+  photo.on('console', message => { if (message.text().startsWith('OCR trace ')) console.log(message.text()); });
+  await photo.addInitScript(() => {
+    window.Worker = class extends window.Worker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', ({ data }) => {
+          const result = data?.data;
+          if (result && typeof result.text === 'string') console.log('OCR trace ' + JSON.stringify([result.text, result.confidence]));
+        });
+      }
+    };
+  });
   const draft = {id:photoPlan.id,plan:photoPlan,started:Date.now(),finished:null,note:'',restUntil:null,
     blocks:photoPlan.exercises.map(() => ({sets:[],cardio:{},detected:[],done:false,note:'',photos:[]}))};
   await photo.goto(base + '/photo/');
