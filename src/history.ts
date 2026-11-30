@@ -252,11 +252,13 @@ export function reportPage(session: Completed, ctx: Context, extras: { records: 
     ${extras.records.length ? `<section class="r-section card new-records"><h2>Новые рекорды</h2>${list(extras.records)}</section>` : ''}
     ${session.note ? `<section class="r-section"><h2>Заметка</h2><p>${html(session.note)}</p></section>` : ''}
     ${extras.band}
-    <details class="card r-text"><summary>Текст для Claude</summary><pre>${html(extras.text)}</pre>
+    <section class="r-section r-send"><h2>Отчёт для Claude</h2>
+      <p class="muted small">Текстовая версия — по ней Claude планирует следующую тренировку.</p>
       ${session.blocks.some(b => b.photos.length) || session.band?.photo ? `${typeof navigator.share === 'function'
         ? '<label class="checkbox"><input type="checkbox" id="share-photos"> Добавить фото при отправке</label>' : ''}` : ''}
       <div class="actions">${ctx.button('copy', 'Скопировать отчёт для Claude', 'primary', session.id)}
-      ${typeof navigator.share === 'function' ? ctx.button('share', 'Поделиться', '', session.id) : ''}</div></details>
+      ${typeof navigator.share === 'function' ? ctx.button('share', 'Поделиться', '', session.id) : ''}</div>
+      <details class="r-text"><summary>Показать текст</summary><pre>${html(extras.text)}</pre></details></section>
     <div class="actions">${ctx.button('delete', 'Удалить из истории', 'quiet', session.id)}</div>`;
 }
 

@@ -381,7 +381,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 .set-bars .target { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--muted); z-index: 1; margin-bottom: -1px; pointer-events: none; }
 .ex-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .ex-card .note { margin-top: 8px; font-size: 14px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 8px; }
-.r-text { margin-top: 24px; }
+.r-text { margin-top: 8px; }
+.r-send .actions { margin-top: 8px; }
 .r-text pre { white-space: pre-wrap; font: 13px/1.5 ui-monospace, monospace; color: var(--muted); margin: 0 0 8px; }
 .band-wrap { margin-top: 24px; }
 .band-wrap > summary { color: var(--muted); }

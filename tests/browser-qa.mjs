@@ -108,12 +108,12 @@ try {
   await page.getByRole('button',{name:'Обновить приложение',exact:true}).click();
   await page.getByRole('navigation').getByRole('link',{name:'Прогресс',exact:true}).waitFor();
   await nav(page,'История');
-  await page.locator('.record').first().waitFor();
-  assert.equal(await page.locator('.record').count(),3);
+  await page.locator('.h-card').first().waitFor();
+  assert.equal(await page.locator('.h-card').count(),3);
   await flow.setOffline(true);
   await page.reload();
-  await page.locator('.record').first().waitFor();
-  assert.equal(await page.locator('.record').count(),3);
+  await page.locator('.h-card').first().waitFor();
+  assert.equal(await page.locator('.h-card').count(),3);
   await nav(page,'Прогресс');
   await page.getByRole('heading',{name:'Прогресс',exact:true}).waitFor();
   const installation = await page.evaluate(async () => {
