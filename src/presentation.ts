@@ -1,0 +1,75 @@
+import type { Exercise, FigurePose, Session } from './types.js';
+import { metrics } from './types.js';
+export const html = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
+
+export const muscles: Record<string, string> = {
+  chest:'Грудь', upper_chest:'Верх груди', lats:'Широчайшие', mid_back:'Середина спины',
+  lower_back:'Поясница', front_delts:'Передние дельты', side_delts:'Средние дельты',
+  rear_delts:'Задние дельты', biceps:'Бицепсы', triceps:'Трицепсы', forearms:'Предплечья',
+  abs:'Пресс', quads:'Квадрицепсы', hamstrings:'Задняя поверхность бедра', glutes:'Ягодицы', calves:'Икры',
+};
+export const formattedDate = (date: string) =>
+  new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00:00'));
+export const amount = (value: string) => Number(value.replace(',', '.'));
+export const ru = (value: string | number) => String(value).replace('.', ',');
+export const list = (values: string[]) => '<ul>' + values.map(value => '<li>' + html(value) + '</li>').join('') + '</ul>';
+
+export function figure(exercise: Exercise | undefined, key: string) {
+  const fig = exercise?.figure;
+  if (!fig) return '';
+  const pose = (p: FigurePose, kind: string) => `<g class="${kind}"><circle cx="${p.head[0]}" cy="${p.head[1]}" r="8"/>${p.lines.map(line =>
+    `<polyline points="${line.join(' ')}"/>`).join('')}${(p.plates ?? []).map(([x,y]) =>
+    `<circle cx="${x}" cy="${y}" r="8"/>`).join('')}${[...(p.dumbbells ?? []).map(x => [...x, 18, 7]),
+    ...(p.dumbbells_vertical ?? []).map(x => [...x, 7, 18])].map(([x,y,w,h]) =>
+    `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="2"/>`).join('')}${(p.cables ?? []).map(cable =>
+    `<polyline class="cable" points="${cable.join(' ')}"/>`).join('')}</g>`;
+  return `<figure class="motion">
+    <svg viewBox="0 0 200 150" role="img" aria-label="Схема упражнения: ${html(exercise?.name)}">
+    <defs><marker id="arrow-${key}" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" class="arrow-head"/></marker></defs>
+    <path class="floor" d="M14 137H186"/>${fig.equipment_svg ?? ''}
+    ${fig.start ? pose(fig.start, 'start') : ''}${pose(fig.end, 'end')}
+    ${(fig.arrows ?? []).map(([a,b,c,d]) => `<path class="motion-arrow" d="M${a} ${b}L${c} ${d}" marker-end="url(#arrow-${key})"/>`).join('')}
+    </svg>${fig.start ? '<figcaption><span class="start-key">Старт</span><span>Финиш</span><span class="arrow-key">Движение</span></figcaption>' : ''}
+    </figure>`;
+}
+
+export function summary(session: Session, history: Session[], name: (id: string) => string) {
+  const duration = Math.max(0, Math.round(((session.finished ?? Date.now()) - session.started) / 60_000));
+  const sets = session.blocks.flatMap(block => block.sets.filter(set => set.done));
+  const tonnage = Number(sets.reduce((total, set) => total + amount(set.weight) * amount(set.reps), 0).toFixed(2));
+  const best = new Map<string, number>();
+  for (const previous of history) {
+    if (previous.finished === null || previous.id === session.id || previous.finished > (session.finished ?? Date.now())) continue;
+    previous.plan.exercises.forEach((block, index) => {
+      const weights = previous.blocks[index].sets.filter(set => set.done).map(set => amount(set.weight));
+      if (weights.length) best.set(block.exercise_id, Math.max(best.get(block.exercise_id) ?? 0, ...weights));
+    });
+  }
+  const lines = [`${session.plan.title} · ${formattedDate(session.plan.date)} · ${duration} мин`];
+  const records: string[] = [];
+  session.plan.exercises.forEach((block, index) => {
+    const log = session.blocks[index];
+    const label = name(block.exercise_id);
+    let entry = '';
+    if ('sets' in block) {
+      const completed = log.sets.filter(set => set.done);
+      if (completed.length) {
+        entry = completed.map(set => set.weight === '' ? set.reps : `${ru(set.weight)}×${set.reps}`).join(', ');
+        const prior = best.get(block.exercise_id);
+        const weight = Math.max(...completed.map(set => amount(set.weight)));
+        if (prior !== undefined && weight > prior) {
+          records.push(`${label} · ${ru(weight)} кг`);
+          entry += ' 🏆';
+        }
+      }
+      entry = `${entry || '—'} (цель ${block.sets}×${block.reps})`;
+    } else {
+      entry = block.log_fields.filter(field => log.cardio[field]).map(field =>
+        `${metrics[field]}: ${ru(log.cardio[field] ?? '')}`).join(', ') || (log.done ? 'Готово' : '—');
+    }
+    lines.push(`${label}: ${entry}${log.note ? ' · ' + log.note : ''}`);
+  });
+  if (session.note) lines.push('Заметки: ' + session.note);
+  return { duration, sets: sets.length, tonnage, records, report: lines.join('\n') };
+}
