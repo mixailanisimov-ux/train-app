@@ -480,4 +480,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 .progress-heat-day.mixed span { border: 2px dashed var(--on-accent); }
 .progress-heat-day.today span { outline: 1px solid var(--ink); outline-offset: 2px; }
 .progress-heat-day[aria-pressed=true] span { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-@media (max-width: 374px) { .progress-lifts { grid-template-columns: 1fr; } }
+@media (max-width: 374px) { .progress-lift .metric strong { font-size: 24px; } }

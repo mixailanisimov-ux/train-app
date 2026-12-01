@@ -102,7 +102,7 @@ function overview(weeks: ProgressWeek[], period: ReturnType<typeof progressPerio
       const value = week.total[field] ?? (week.entries.length ? null : 0);
       return value === null ? [] : [{ at: +week.date, value }];
     });
-    const change = before === null ? '<small>Первый период</small>'
+    const change = before === null ? `<small>${period.previous === null ? 'Вся история' : 'Первый период'}</small>`
       : badge(before ? (value - before) / before * 100 : value - before, before ? '%' : unit ? ' ' + unit : '',
         false, field === 'load' || field === 'kcal');
     return [`<article class="card metric progress-tile"><small>${label}</small><strong>${unitLabel(digits(value), unit)}</strong>
@@ -116,18 +116,18 @@ function findingText(finding: ProgressFinding, name: (id: string) => string) {
   switch (finding.kind) {
     case 'strength': return `${name(finding.id)} · +${digits(finding.gain)} кг за период`;
     case 'records': return `Рекорды · ${finding.count} · последний: ${name(finding.latest.exercise)}, ${recordText(finding.latest)}`;
-    case 'muscles': return `Добавь подходы: ${finding.codes.map(code => muscles[code] ?? code).join(', ')} · меньше ${muscleGuide.low} за неделю`;
+    case 'muscles': return `Добавь подходы: ${finding.codes.map(code => muscles[code] ?? code).join(', ')} · меньше ${muscleGuide.low} на силовой неделе`;
     case 'cardio': return `Кардио · ${digits(Math.round(finding.share * 100))}% нагрузки за неделю, ${finding.count} из ${finding.total} тренировок`;
     case 'streak': return `Серия · ${finding.count} нед. подряд по ${weeklyGoal} тренировки`;
   }
 }
 
-function weekChart(weeks: ProgressWeek[]) {
+function weekChart(weeks: ProgressWeek[], previousWeeks: ProgressWeek[]) {
   if (!weeks.some(week => week.entries.length)) return empty('первой завершённой тренировки');
   const field = weeks.some(w => w.total.load !== null) ? 'load' : 'weight';
   const unit = field === 'load' ? 'TL' : 'кг';
-  const rolling = rollingLoad(weeks, field);
-  const max = Math.max(1, ...weeks.map(week => week.total[field] ?? 0));
+  const rolling = rollingLoad([...previousWeeks, ...weeks], field).slice(-weeks.length);
+  const max = Math.max(1, ...weeks.map(week => week.total[field] ?? 0), ...rolling.map(value => value ?? 0));
   const selected = weeks.find(week => dayKey(week.date) === progressState.selectedWeek) ?? weeks.at(-1)!;
   const points = rolling.flatMap((v, i) => v === null ? [] : [`${i * 48 + 24},${92 - v / max * 82}`]).join(' ');
   return `<div class="card"><p class="progress-legend"><span><i class="legend-strength"></i> Силовая</span>
@@ -139,7 +139,7 @@ function weekChart(weeks: ProgressWeek[]) {
         const key = dayKey(week.date);
         const value = week.total[field];
         return `<button class="day" type="button" data-action="progress-select-week" data-id="${key}" aria-pressed="${active}"
-          aria-label="${periodText(week.date)}: ${value === null ? 'без замера' : `${digits(value)} ${unit}`}, ${week.total.count} из ${weeklyGoal}">
+          aria-label="${periodText(week.date)}: ${value === null && week.entries.length ? 'без замера' : `${digits(value ?? 0)} ${unit}`}, ${week.total.count} из ${weeklyGoal}">
           <span class="progress-week-stack">
             <i class="legend-cardio" style="height:${(week.cardio[field] ?? 0) / max * 90}%"></i>
             <i class="legend-strength" style="height:${(week.strength[field] ?? 0) / max * 90}%"></i></span>
@@ -173,10 +173,9 @@ function exerciseCards(exercises: StrengthProgress[], records: RecordEvent[], na
 
 function balances(week: Date, load: Record<string, number>, active: string[], earliest: Date) {
   const map = Object.entries(load).filter(([code]) => muscles[code]).sort((a, b) => b[1] - a[1]);
-  const all = [...new Set([...map.map(([code]) => code), ...active])].filter(code => muscles[code])
-    .sort((a, b) => (load[b] ?? 0) - (load[a] ?? 0));
-  const top = progressState.muscles ? all : all.slice(0, 8);
-  const below = all.filter(code => (load[code] ?? 0) < muscleGuide.low);
+  const all = Object.keys(muscles).sort((a, b) => (load[b] ?? 0) - (load[a] ?? 0));
+  const top = progressState.muscles ? all : map.slice(0, 8).map(([code]) => code);
+  const below = active.filter(code => (load[code] ?? 0) < muscleGuide.low);
   const above = all.filter(code => load[code] > muscleGuide.to);
   const scale = Math.max(25, ...Object.values(load));
   const limit = progressState.weekOffset === 0;
@@ -268,7 +267,11 @@ export function progressPage(sessions: Session[], lookup: (id: string) => Exerci
   const record = recordEvents(history.filter(s => s.finished < +latestDay), period.start);
   const active = workedMuscles(period.current, lookup).filter(code => muscles[code]);
   const load = muscleLoad(week.entries, lookup);
-  const findings = progressFindings(weeks, exercised, record.events, load, Object.keys(load).length ? active : []);
+  const previousWeeks = progressWeeks(history, addDays(period.start, -21), 3)
+    .filter(w => history.length && +addDays(w.date, 7) > history[0].finished);
+  const recentStrength = Object.keys(load).length ? load : [...weeks].reverse()
+    .map(w => muscleLoad(w.entries, lookup)).find(values => Object.keys(values).length);
+  const findings = progressFindings(weeks, exercised, record.events, recentStrength ?? {}, recentStrength ? active : []);
   const findingIcons = { strength: '↑', records: '✦', muscles: '!', cardio: '●', streak: '✓' };
   const cardio = cardioProgress(period.current);
   return `<div class="progress-page"><h1>Прогресс</h1>
@@ -276,7 +279,7 @@ export function progressPage(sessions: Session[], lookup: (id: string) => Exerci
       `<button type="button" data-action="progress-period" data-id="${value}" aria-pressed="${value === progressState.period}">${label}</button>`).join('')}</div>
     ${section('Главное за период', overview(weeks, period))}
     ${section('Выводы', findings.length ? `<ul class="card progress-findings">${findings.map(f => `<li class="${f.kind}"><b aria-hidden="true">${findingIcons[f.kind]}</b><span>${html(findingText(f, name))}</span></li>`).join('')}</ul>` : empty('накопления данных о тренировках'))}
-    ${section('Неделя за неделей', weekChart(weeks))}
+    ${section('Неделя за неделей', weekChart(weeks, previousWeeks))}
     ${section('Силовые упражнения', exerciseCards(exercised, record.events, name))}
     ${section('Баланс мышц', period.current.length ? balances(week.date, load, active, period.start) : empty('первой силовой тренировки'))}
     ${section('Рекорды', recordFeed({ ...record, current: exerciseRecords(period.current) }, name))}

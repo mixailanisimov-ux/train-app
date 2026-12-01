@@ -27,7 +27,7 @@ const server = createServer(async (req,res) => {
 let updateRoot = baseline;
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = 'http://127.0.0.1:' + server.address().port;
-const browser = await chromium.launch(process.env.QA_CHROMIUM_PATH ? { executablePath: process.env.QA_CHROMIUM_PATH } : {});
+const browser = await chromium.launch();
 const nav = (page, name) => page.getByRole('navigation',{name:'Разделы'}).getByRole('link',{name,exact:true}).click();
 const start = page => page.getByRole('button',{name:'Начать тренировку',exact:true}).click();
 const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); d.setHours(6,0,0,0); return d; };
@@ -111,6 +111,13 @@ try {
       if (i === 0) await page.getByRole('button', { name: 'Назад · неделя', exact: true }).click();
       await page.locator('.progress-muscles .body-map').waitFor();
       assert.ok(await page.locator('.progress-muscles .muscle-row').count() <= 8);
+      const allMuscles = page.getByRole('button', { name: 'Все мышцы', exact: true });
+      await allMuscles.click();
+      assert.ok(await page.locator('.progress-muscles .muscle-row').count() > 8);
+      await page.getByRole('button', { name: 'Первые 8', exact: true }).click();
+      const row = await page.locator('.progress-lift > summary').evaluateAll(cards =>
+        cards.slice(0, 2).map(card => card.getBoundingClientRect().top));
+      assert.equal(row[0], row[1]);
       const shortCard = page.locator('.progress-lift > summary').first();
       await shortCard.click();
       await page.locator('.progress-lift[open] .chart').waitFor();
@@ -264,10 +271,7 @@ try {
     }
     await page.getByRole('button',{name:'Пропустить',exact:true}).click();
     await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
-    const claude = page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true});
-    const reportDetails = page.locator('details').filter({ has: claude });
-    if (await reportDetails.count()) await reportDetails.locator('summary').click();
-    await claude.waitFor();
+    await page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true}).waitFor();
     await screenshot(page,'report',theme,width);
     await nav(page,'Прогресс');
     await page.getByRole('heading',{name:'Календарь',exact:true}).waitFor();
