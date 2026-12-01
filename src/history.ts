@@ -172,7 +172,7 @@ function pulseSection(session: Completed, history: Completed[], ctx: Context) {
   </section>`;
 }
 
-function setBars(block: { sets: number; target_weight: number | null }, log: Session['blocks'][number]) {
+export function setBars(block: { sets: number; target_weight: number | null }, log: Session['blocks'][number]) {
   const values = log.sets.map(set => ({ w: Number(set.weight.replace(',', '.')) || 0, r: Number(set.reps) || 0, done: set.done }));
   const byWeight = values.some(x => x.w > 0);
   const top = Math.max(1, ...values.map(x => byWeight ? x.w : x.r), byWeight ? block.target_weight ?? 0 : 0);

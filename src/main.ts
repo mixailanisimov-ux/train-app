@@ -3,7 +3,8 @@ import type { BandMetric, Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
 import { importBackup, exportBackup } from './backup.js';
 import { recognizePhoto, recognizeMiFitness, compressPhoto } from './ocr.js';
-import { amount, exerciseMedia, figure, formattedDate, html, list, muscles, ru, summary } from './presentation.js';
+import { amount, exerciseMedia, figure, formattedDate, html, list, ru, summary } from './presentation.js';
+import { cataloguePage, catalogueResults, catalogueState, exercisePage } from './catalogue.js';
 import { BodyMap, planMuscles } from './body-map.js';
 import { icon } from './icons.js';
 import { dateLabel, progressPage, progressState, weekdays } from './progress.js';
@@ -239,34 +240,9 @@ function report(session: Session) {
     band: filled ? `<details class="band-wrap"><summary>Данные браслета · изменить или загрузить скриншот</summary>${band}</details>` : band,
   });
 }
-function exerciseCatalogue() {
-  return `<h1>Упражнения</h1><div class="card filters"><label class="field"><span>Поиск</span><input id="query" type="search" placeholder="Название или оборудование"></label>
-    <label class="field"><span>Группа мышц</span><select id="muscle"><option value="">Все мышцы</option>
-    ${Object.entries(muscles).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select></label></div>
-    <div id="catalogue" class="card"></div>`;
-}
 function filterCatalogue() {
-  const query = document.querySelector<HTMLInputElement>('#query')?.value.trim().toLowerCase() ?? '';
-  const muscle = document.querySelector<HTMLSelectElement>('#muscle')?.value ?? '';
-  const result = document.querySelector('#catalogue');
-  if (result) result.innerHTML = exercises.filter(ex => (!muscle || [...ex.muscles_primary, ...ex.muscles_secondary].includes(muscle)) &&
-    (ex.name + ' ' + ex.equipment).toLowerCase().includes(query)).map(ex =>
-    `<a class="record" href="#exercise/${html(ex.id)}"><span><strong>${html(ex.name)}</strong><small>${html(ex.equipment)}</small></span>${icon('next')}</a>`).join('')
-    || '<p class="muted">Упражнения не найдены.</p>';
-}
-function exercisePage(ex: Exercise) {
-  const logs = sessions.filter(session => session.finished !== null).sort((a,b) => b.finished! - a.finished!)
-    .flatMap(session => session.plan.exercises.flatMap((block,i) => {
-      if (block.exercise_id !== ex.id) return [];
-      const row = session.blocks[i];
-      const results = row.sets.length
-        ? row.sets.filter(set => set.done).map(set => set.weight ? `${ru(set.weight)}×${set.reps}` : set.reps).join(', ')
-        : (Object.keys(row.cardio) as Metric[]).filter(key => row.cardio[key]).map(key => `${metrics[key]}: ${ru(row.cardio[key] ?? '')}`).join(', ');
-      return results ? [`<a class="record" href="#report/${html(session.id)}"><span>${formattedDate(session.plan.date)}</span><strong>${html(results)}</strong></a>`] : [];
-    }));
-  return `<a class="return" href="#exercises">${icon('prev')} Все упражнения</a><h1>${html(ex.name)}</h1><p class="muted">${html(ex.equipment)}</p>
-    <div class="card">${exerciseMedia(ex, 'detail')}${BodyMap(planMuscles([ex]), 'detail-map')}<h2>Техника</h2>${list(ex.technique)}</div>
-    <h2>Личная история</h2><div class="card">${logs.join('') || '<p class="muted">Записей пока нет.</p>'}</div>`;
+  const results = app.querySelector('#catalogue');
+  if (results) results.innerHTML = catalogueResults({ exercises, sessions, plans });
 }
 function settings() {
   const remind = backupDue();
@@ -293,8 +269,8 @@ function render(shift = false) {
   if (active) content = workout(active);
   else if (page === 'history') content = historyPage(context());
   else if (page === 'report' && session?.finished != null) content = report(session);
-  else if (page === 'exercises') content = exerciseCatalogue();
-  else if (page === 'exercise' && item(id)) content = exercisePage(item(id)!);
+  else if (page === 'exercises') content = cataloguePage({ exercises, sessions, plans });
+  else if (page === 'exercise' && item(id)) content = exercisePage(item(id)!, { exercises, sessions, plans });
   else if (page === 'settings') content = settings();
   else if (page === 'progress') content = progressPage(sessions, item, name);
   else content = home();
@@ -308,9 +284,7 @@ function render(shift = false) {
     element.scrollLeft = scrollOffsets.get(element.dataset.progressScroll) ?? element.scrollWidth;
   }
   for (const image of app.querySelectorAll<HTMLImageElement>('.exercise-media img')) {
-    const showDiagram = () => image.closest('.exercise-media')?.classList.add('image-missing');
-    if (image.complete && !image.naturalWidth) showDiagram();
-    else image.addEventListener('error', showDiagram, { once: true });
+    if (image.complete && !image.naturalWidth) image.closest('.exercise-media')?.classList.add('image-missing');
   }
   document.querySelectorAll('nav a').forEach(link => {
     const selected = link.getAttribute('href') === '#' + (page === 'report' ? 'history' : page === 'exercise' ? 'exercises' :
@@ -322,7 +296,6 @@ function render(shift = false) {
     document.querySelector<HTMLSelectElement>('#dumbbell')!.value = steps.dumbbell;
   }
   updateProgress();
-  filterCatalogue();
   updateTimer();
   void wakeLock();
   window.scrollTo(0, shift ? 0 : y);
@@ -465,13 +438,22 @@ async function addBandPhoto(file: File, session: Session) {
   finally { busy.delete(key); render(); }
 }
 async function doAction(event: MouseEvent) {
-  const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
+  const target = (event.target as Element).closest<HTMLElement | SVGElement>('[data-action]');
   if (!target) return;
   const { action, id } = target.dataset;
   if (action === 'history-week' || action === 'history-filter') {
     if (action === 'history-week') historyState.weekOffset = Math.min(0, historyState.weekOffset + Number(id));
     else historyState.filter = id as typeof historyState.filter;
     render();
+    return;
+  }
+  if (action === 'catalogue-muscle' || action === 'catalogue-kind') {
+    const fromMap = target.matches('.muscle');
+    if (action === 'catalogue-muscle' && id) catalogueState.muscle = catalogueState.muscle === id ? '' : id;
+    if (action === 'catalogue-kind' && (id === 'strength' || id === 'cardio')) catalogueState.kind = catalogueState.kind === id ? '' : id;
+    render();
+    if (!fromMap) Array.from(app.querySelectorAll<HTMLButtonElement>('.catalogue-filter-chip'))
+      .find(button => button.dataset.action === action && button.dataset.id === id)?.focus({ preventScroll: true });
     return;
   }
   if (action?.startsWith('progress-')) {
@@ -587,8 +569,7 @@ async function protectStorage() {
 async function onChange(event: Event) {
   const target = event.target;
   if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
-  if (target.id === 'muscle') filterCatalogue();
-  else if (target.id === 'barbell' || target.id === 'dumbbell') {
+  if (target.id === 'barbell' || target.id === 'dumbbell') {
     steps[target.id] = target.value;
     await saveSetting(db, 'weight-steps', steps);
   } else if (target instanceof HTMLInputElement && target.files?.length) {
@@ -654,10 +635,16 @@ async function boot() {
   app.addEventListener('input', event => {
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-      if (target.id === 'query') filterCatalogue();
+      if (target.id === 'query') {
+        catalogueState.query = target.value;
+        filterCatalogue();
+      }
       else setInput(target);
     }
   });
+  app.addEventListener('error', event => {
+    if (event.target instanceof HTMLImageElement) event.target.closest('.exercise-media')?.classList.add('image-missing');
+  }, true);
   app.addEventListener('change', event => void onChange(event).catch(() => notify('Не удалось сохранить изменение.')));
   app.addEventListener('focusout', () => flush());
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); void wakeLock(); updateTimer(); });
@@ -671,7 +658,8 @@ async function boot() {
   if (exerciseResult.status === 'fulfilled') exercises = exerciseResult.value;
   loadingCatalogue = false;
   const editing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-  if (!editing) render();
+  if (document.activeElement?.id === 'query') filterCatalogue();
+  else if (!editing) render();
 }
 void boot().catch(() => {
   app.innerHTML = '<div class="card"><h1>Хранилище недоступно</h1><p>Обнови страницу, чтобы повторить попытку.</p></div>';

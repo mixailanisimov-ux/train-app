@@ -20,7 +20,7 @@ export const recordValue = (key: keyof Records, value: NonNullable<Records[keyof
 
 type Point = { at: number; value: number };
 type Series = { name: string; points: Point[] };
-function chart(label: string, series: Series[], formatValue = digits, invert = false) {
+export function chart(label: string, series: Series[], formatValue = digits, invert = false) {
   const all = series.flatMap(line => line.points);
   if (!all.length) return `<p class="muted">${html(label)} · пока нет записей.</p>`;
   const minDate = Math.min(...all.map(p => p.at));

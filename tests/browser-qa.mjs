@@ -68,13 +68,13 @@ async function importRows(page, entries) {
   await page.getByText(`Импортировано записей: ${entries.length}`, {exact:true}).waitFor();
 }
 const waitWorker = page => page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-async function screenshot(page, screen, theme, width, directory = output) {
+async function screenshot(page, screen, theme, width, directory = output, fullPage = true) {
   await page.evaluate(() => scrollTo(0,0));
   assert.equal(await page.evaluate(() => innerWidth),width);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), theme === 'dark');
-  const captureStyle = directory === output ? undefined : '.shell { position: relative; } nav { position: absolute; }';
-  await page.screenshot({path:resolve(directory,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled',style:captureStyle});
+  const captureStyle = directory === output || !fullPage ? undefined : '.shell { position: relative; } nav { position: absolute; }';
+  await page.screenshot({path:resolve(directory,`${screen}-${theme}-${width}.png`),fullPage,animations:'disabled',style:captureStyle});
 }
 
 try {
@@ -104,7 +104,7 @@ try {
       if (i === 1) await page.getByRole('button', { name: '3 месяца', exact: true }).click();
       await page.locator('.progress-week-label').waitFor();
       assert.equal(await page.locator('.progress-heat-day').count(), 84);
-      // В реальных 5 тренировках улучшений к прошлому разу нет — первые подходы не считаются рекордами.
+      // Первые выполненные подходы ещё не рекорды.
       assert.equal(await page.locator('.progress-records li').count(), i === 0 ? 0 : 5);
       assert.ok(await page.locator('.progress-pulse-column .zone-bar').count() >= (i === 1 ? 10 : 3));
       const loadWeek = page.locator('[data-action="progress-select-week"]').nth(i === 1 ? 11 : 2);
@@ -136,6 +136,90 @@ try {
     }
   }
   console.log('Прогресс: 8 скриншотов, пустая история, одна тренировка, недельные графики, переход в отчёт');
+  const task05 = resolve(output, 'task-05');
+  await mkdir(task05, { recursive: true });
+  const catalogueData = JSON.parse(await readFile(resolve('data/exercises.json'), 'utf8'));
+  const loadImages = async (page, selector) => {
+    const images = page.locator(selector);
+    await images.first().waitFor();
+    assert.ok(await images.evaluateAll(async nodes => {
+      await Promise.all(nodes.map(image => { image.loading = 'eager'; return image.decode(); }));
+      return nodes.every(image => image.naturalWidth > 0 && getComputedStyle(image).objectFit === 'contain');
+    }));
+  };
+
+  for (const theme of ['light', 'dark']) for (const width of [360, 412]) {
+    const context = await browser.newContext({ ...devices['Pixel 7'], colorScheme: theme,
+      viewport: { width, height: width === 360 ? 800 : 880 }, deviceScaleFactor: 1, timezoneId: 'Europe/Moscow' });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-01T15:00:00+03:00'));
+    await page.goto(base + '/capture/#exercises');
+    await page.locator('.catalogue-card').first().waitFor();
+    await importRows(page, datasets[0]);
+    await nav(page, 'Упражнения');
+    const cards = page.locator('#catalogue .catalogue-card');
+    assert.equal(await cards.count(), catalogueData.length);
+    assert.ok(await page.locator('.catalogue-card[href="#exercise/bench_press"] .catalogue-planned').count());
+    assert.match(await page.locator('.catalogue-card[href="#exercise/bench_press"] .catalogue-result').innerText(), /3 тренировки/);
+    const groupButtons = page.getByRole('group', { name: 'Группа мышц' });
+    const back = groupButtons.getByRole('button', { name: 'Спина', exact: true });
+    const search = page.getByRole('searchbox', { name: 'Поиск' });
+    await search.fill('жим штанги лежа');
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.first().innerText(), /Жим штанги лёжа/);
+    await search.fill('пустое');
+    await page.getByText('Упражнения не найдены.', { exact: true }).waitFor();
+    await search.clear();
+    assert.equal(await cards.count(), catalogueData.length);
+    const area = page.locator('.catalogue-filter-map [data-id="back"] > path').first();
+    // Статус чипа синхронен с нажатием на SVG-зону.
+    await area.dispatchEvent('click');
+    assert.equal(await back.getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator('.catalogue-filter-map .muscle.on[data-id="back"]').count());
+    await back.click();
+    assert.equal(await back.getAttribute('aria-pressed'), 'false');
+    const cardio = page.getByRole('button', { name: 'Кардио', exact: true });
+    await cardio.click();
+    assert.equal(await cards.count(), catalogueData.filter(ex => ex.kind === 'cardio').length);
+    await cardio.click();
+    assert.equal(await cards.count(), catalogueData.length);
+    assert.ok(await back.evaluate(button => {
+      const area = button.getBoundingClientRect();
+      return area.width >= 48 && area.height >= 48;
+    }));
+    await loadImages(page, '#catalogue .catalogue-card img');
+    await page.locator('#toast').waitFor({ state: 'hidden' });
+    await screenshot(page, 'catalogue', theme, width, task05, false);
+
+    await back.click();
+    const filtered = await cards.evaluateAll(links => links.map(link => link.getAttribute('href').split('/').at(-1)));
+    assert.ok(filtered.includes('t_bar_row') && !filtered.includes('bench_press'));
+    await loadImages(page, '#catalogue .catalogue-card img');
+    await screenshot(page, 'catalogue-back', theme, width, task05, false);
+    await page.locator('.catalogue-card[href="#exercise/t_bar_row"]').click();
+    await page.getByRole('heading', { name: 'Тяга Т-грифа с упором в грудь' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Мой результат', exact: true }).count(), 0);
+    assert.ok(await page.locator('.catalogue-detail ol li').count() >= 3);
+    await loadImages(page, '.catalogue-detail img');
+    await screenshot(page, 'exercise-t-bar-row', theme, width, task05);
+
+    await page.getByRole('link', { name: 'Все упражнения' }).click();
+    await back.click();
+    await page.locator('.catalogue-card[href="#exercise/bench_press"]').click();
+    await page.getByRole('heading', { name: 'Мой результат', exact: true }).waitFor();
+    assert.equal(await page.locator('.catalogue-recent .set-bars').count(), 3);
+    await page.getByRole('heading', { name: 'Где в программах', exact: true }).waitFor();
+    await loadImages(page, '.catalogue-detail img');
+    await screenshot(page, 'exercise-bench-press', theme, width, task05);
+    await page.locator('.catalogue-session').first().click();
+    await page.waitForURL(/#report\//);
+    await nav(page, 'Упражнения');
+    await page.locator('.catalogue-card[href="#exercise/rower"]').click();
+    await page.getByText('Темп на 500 м', { exact: true }).first().waitFor();
+    assert.match(await page.locator('.catalogue-history .metric').first().innerText(), /2:12/);
+    await context.close();
+  }
+  console.log('Справочник: 16 снимков, поиск, фильтры, история подходов, темп гребли и переход в отчёт');
   const flow = await browser.newContext({...devices['Pixel 7'], viewport:{width:412,height:823}});
   const page = await flow.newPage();
   await page.goto(base + '/update/');

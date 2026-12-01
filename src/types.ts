@@ -21,6 +21,15 @@ export interface Exercise {
   technique: string[];
   figure?: Figure;
   illustration?: string;
+  kind?: 'strength' | 'cardio';
+  pattern?: 'compound' | 'isolation';
+  steps?: string[];
+  mistakes?: string[];
+  setup?: string;
+  breathing?: string;
+  reps_hint?: string;
+  rest_hint?: string;
+  alternatives?: string[];
 }
 export const metrics = {
   distance_km: 'Расстояние, км', distance_m: 'Расстояние, м',

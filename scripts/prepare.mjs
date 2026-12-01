@@ -24,6 +24,16 @@ for (const [i, ex] of exercises.entries()) {
 
   for (const key of ['name', 'equipment']) check(text(ex[key]), exerciseFile, at(key));
   for (const key of ['muscles_primary', 'muscles_secondary', 'technique']) check(strings(ex[key]), exerciseFile, at(key));
+  if (ex.kind !== undefined) check(['strength', 'cardio'].includes(ex.kind), exerciseFile, at('kind'));
+  if (ex.pattern !== undefined) check(ex.kind !== 'cardio' && ['compound', 'isolation'].includes(ex.pattern), exerciseFile, at('pattern'));
+  for (const [key, min, max] of [['steps', 3, 5], ['mistakes', 2, 3]]) {
+    if (ex[key] !== undefined) check(strings(ex[key]) && ex[key].length >= min && ex[key].length <= max, exerciseFile, at(key));
+  }
+  for (const key of ['setup', 'breathing', 'reps_hint', 'rest_hint']) {
+    if (ex[key] !== undefined) check(text(ex[key]), exerciseFile, at(key));
+  }
+  if (ex.alternatives !== undefined) check(Array.isArray(ex.alternatives) && ex.alternatives.every(id)
+    && new Set(ex.alternatives).size === ex.alternatives.length && !ex.alternatives.includes(ex.id), exerciseFile, at('alternatives'));
   if (ex.figure) {
     const { equipment_svg: svg, start, end, arrows } = ex.figure;
     const coords = (value, min) => Array.isArray(value) && value.length >= min && value.length % 2 === 0 && value.every(Number.isFinite);
@@ -36,6 +46,9 @@ for (const [i, ex] of exercises.entries()) {
       (arrows === undefined || Array.isArray(arrows) && arrows.every(line => coords(line, 4) && line.length === 4)),
     exerciseFile, at('figure'));
   }
+}
+for (const [i, ex] of exercises.entries()) {
+  for (const alternative of ex.alternatives ?? []) check(exerciseIds.has(alternative), exerciseFile, `[${i}].alternatives: ${alternative}`);
 }
 const files = readdirSync('data/workouts').filter(file => file.endsWith('.json'));
 const ids = new Set();
@@ -56,9 +69,9 @@ const index = files.map(filename => {
   check(Array.isArray(plan.exercises) && plan.exercises.length > 0, path, 'exercises');
   for (const [i, block] of plan.exercises.entries()) {
     const at = field => `exercises[${i}].${field}`;
-    check(block && id(block.exercise_id), path, at('exercise_id'));
+    check(block && id(block.exercise_id) && exerciseIds.has(block.exercise_id), path, at('exercise_id'));
     if (block.cues !== undefined) check(strings(block.cues), path, at('cues'));
-    if (block.alternative != null) check(id(block.alternative.exercise_id) && text(block.alternative.note), path, at('alternative'));
+    if (block.alternative != null) check(id(block.alternative.exercise_id) && exerciseIds.has(block.alternative.exercise_id) && text(block.alternative.note), path, at('alternative'));
     if ('sets' in block) {
       check(Number.isInteger(block.sets) && block.sets > 0 && block.sets <= 100, path, at('sets'));
       check(text(block.reps), path, at('reps'));

@@ -54,24 +54,25 @@ export function planMuscles(exercises: (Exercise | undefined)[]) {
 
 const mirror = (d: string) => `<path d="${d}" transform="translate(120 0) scale(-1 1)"/>`;
 
-function figure(shapes: Shape[], levels: Record<string, number>, x: number) {
+function figure(shapes: Shape[], levels: Record<string, number>, x: number, group?: (code: string) => string | undefined) {
   const base = silhouette.map(d => `<path d="${d}"/>${mirror(d)}`).join('');
   const parts = shapes.map(([code, d]) => {
     const level = Math.min(1, Math.max(0, levels[code] ?? 0));
     const cls = level >= 1 ? 'on' : level > 0 ? 'half' : '';
     const title = `<title>${html(muscles[code] ?? code)}</title>`;
-    return `<g class="muscle ${cls}"><path d="${d}">${title}</path><g transform="translate(120 0) scale(-1 1)"><path d="${d}">${title}</path></g></g>`;
+    const filter = group?.(code);
+    return `<g class="muscle ${cls}"${filter ? ` data-action="catalogue-muscle" data-id="${html(filter)}"` : ''}><path d="${d}">${title}</path><g transform="translate(120 0) scale(-1 1)"><path d="${d}">${title}</path></g></g>`;
   }).join('');
   return `<g transform="translate(${x} 0)"><g class="body-base">${base}</g>${parts}</g>`;
 }
 
-export function BodyMap(levels: Record<string, number>, size = '') {
+export function BodyMap(levels: Record<string, number>, size = '', group?: (code: string) => string | undefined) {
   const labels = Object.keys(levels).filter(code => levels[code] > 0 && Object.hasOwn(muscles, code))
     .sort((a, b) => levels[b] - levels[a]).map(code => muscles[code]);
   return `<figure class="body-map ${size}">
-    <svg viewBox="0 0 250 270" role="img" aria-label="Группы мышц спереди и сзади">
-    ${figure(front, levels, 0)}${figure(back, levels, 130)}
+    <svg viewBox="0 0 250 270" role="img" aria-label="${group ? 'Выбор группы мышц спереди и сзади' : 'Группы мышц спереди и сзади'}">
+    ${figure(front, levels, 0, group)}${figure(back, levels, 130, group)}
     <text x="60" y="267" text-anchor="middle">Спереди</text><text x="190" y="267" text-anchor="middle">Сзади</text></svg>
-    ${labels.length ? `<figcaption>${html(labels.join(' · '))}</figcaption>` : ''}
+    ${!group && labels.length ? `<figcaption>${html(labels.join(' · '))}</figcaption>` : ''}
   </figure>`;
 }
