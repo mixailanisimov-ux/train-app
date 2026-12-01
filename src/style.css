@@ -500,7 +500,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 .catalogue-group h2 small { color: var(--muted); font-weight: 550; }
 .catalogue-card { display: flex; flex-direction: column; min-width: 0; min-height: 48px; padding: 8px; border-radius: var(--radius); background: var(--surface); text-decoration: none; line-height: 1.25; }
 .catalogue-card strong { display: block; margin: 7px 0 3px; font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
-.catalogue-card .exercise-media { justify-self: stretch; width: 100%; height: auto; aspect-ratio: 1; background: var(--art-bg); border-radius: calc(var(--radius) - 7px); }
+.catalogue-card .exercise-media { justify-self: stretch; width: 100%; height: auto; aspect-ratio: 1; padding: 3px; background: var(--art-bg); border-radius: calc(var(--radius) - 7px); }
 .catalogue-card > .motion { margin: 0; }
 .catalogue-card .exercise-media.image-missing > .motion { min-height: 0; padding: 4px; }
 .catalogue-card .exercise-media > .motion svg, .catalogue-card > .motion svg { width: 100%; }
@@ -547,3 +547,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 .catalogue-history .delta { margin-top: 6px; }
 .catalogue-history .delta.down { color: #a03138; }
 @media (prefers-color-scheme: dark) { .catalogue-history .delta.down { color: #ff9a97; } }
+
+@media (max-width: 390px) {
+  .shell:has(.catalogue-page, .catalogue-detail) nav a { font-size: 11px; letter-spacing: 0; }
+}

@@ -150,7 +150,7 @@ try {
 
   for (const theme of ['light', 'dark']) for (const width of [360, 412]) {
     const context = await browser.newContext({ ...devices['Pixel 7'], colorScheme: theme,
-      viewport: { width, height: width === 360 ? 800 : 880 }, deviceScaleFactor: 1, timezoneId: 'Europe/Moscow' });
+      viewport: { width, height: width === 360 ? 920 : 940 }, deviceScaleFactor: 1, timezoneId: 'Europe/Moscow' });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date('2026-12-01T15:00:00+03:00'));
     await page.goto(base + '/capture/#exercises');
@@ -187,6 +187,11 @@ try {
     assert.ok(await back.evaluate(button => {
       const area = button.getBoundingClientRect();
       return area.width >= 48 && area.height >= 48;
+    }));
+    assert.equal(await page.locator('.catalogue-card[href="#exercise/seated_cable_row"] .catalogue-equip').innerText(), 'Блок');
+    assert.ok(await page.locator('nav a span').evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return boxes.slice(1).every((box, i) => box.left > boxes[i].right);
     }));
     await loadImages(page, '#catalogue .catalogue-card img');
     await page.locator('#toast').waitFor({ state: 'hidden' });

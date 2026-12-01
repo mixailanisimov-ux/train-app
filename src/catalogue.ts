@@ -114,7 +114,7 @@ function equipment(ex: Exercise) {
   if (kindOf(ex) === 'cardio') return 'Кардио';
   if (/штанг|гриф/.test(source) && !/тренаж/.test(source)) return 'Штанга';
   if (source.includes('гантел')) return 'Гантели';
-  if (source.includes('блок')) return 'Блок';
+  if (/блок|блоч/.test(source)) return 'Блок';
   if (/тренаж|гиперэкстенз/.test(source)) return 'Тренажёр';
   if (source.includes('турник')) return 'Турник';
   return 'Свой вес';
