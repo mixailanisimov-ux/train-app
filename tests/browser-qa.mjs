@@ -158,6 +158,7 @@ try {
     await importRows(page, datasets[0]);
     await nav(page, 'Упражнения');
     const cards = page.locator('#catalogue .catalogue-card');
+    await cards.first().waitFor();
     assert.equal(await cards.count(), catalogueData.length);
     assert.ok(await page.locator('.catalogue-card[href="#exercise/bench_press"] .catalogue-planned').count());
     assert.match(await page.locator('.catalogue-card[href="#exercise/bench_press"] .catalogue-result').innerText(), /3 тренировки/);
