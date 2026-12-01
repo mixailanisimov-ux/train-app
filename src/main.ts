@@ -85,13 +85,15 @@ function photoUrl(blob: Blob) {
   photoUrls.push(url);
   return url;
 }
-function workoutCard(plan: Plan) {
+function workoutCard(plan: Plan, today: string) {
   const date = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
     .format(new Date(plan.date + 'T12:00:00'));
   const cover = plan.type === 'cardio' ? 'cardio' : 'strength';
+  const dayIndex = Date.parse(today) / 86_400_000;
+  const coverFile = dayIndex % 2 ? cover + '-2' : cover;
   return `<section class="lead">
     <div class="lead-cover lead-cover-${cover}">
-      <img src="./covers/${cover}.jpg" alt="" width="840" height="920" fetchpriority="high">
+      <img src="./covers/${coverFile}.jpg" alt="" width="840" height="1050" fetchpriority="high">
       <div class="lead-content">
         <p class="lead-caption">Ближайшая тренировка</p>
         <h1>${html(plan.title)}</h1>
@@ -132,7 +134,7 @@ function home() {
     ${button('resume', 'Продолжить', 'primary', session.id)}${button('finish', 'Завершить', '', session.id)}
     ${button('delete', 'Удалить', 'quiet', session.id)}</div></section>`).join('')}
     ${backupDue() ? '<div class="card"><a href="#settings">Сделать резервную копию · прошло две недели</a></div>' : ''}
-    ${next ? workoutCard(next) : `<div class="card"><p>${loadingCatalogue ? 'Загружаю планы…' : catalogueLoaded ? 'Новых тренировок пока нет.' : 'Планы ещё не загружены. Подключись к интернету и обнови страницу.'}</p></div>`}
+    ${next ? workoutCard(next, today) : `<div class="card"><p>${loadingCatalogue ? 'Загружаю планы…' : catalogueLoaded ? 'Новых тренировок пока нет.' : 'Планы ещё не загружены. Подключись к интернету и обнови страницу.'}</p></div>`}
     <section class="section"><div class="section-heading"><h2>Эта неделя</h2><span class="week">${count} из 3</span></div><div class="week-grid">${dayCircles}</div></section>
     ${next ? `<details class="section home-muscles"><summary>Мышцы тренировки</summary>
       ${BodyMap(planMuscles(next.exercises.map(block => item(block.exercise_id))))}</details>` : ''}

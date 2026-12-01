@@ -240,19 +240,29 @@ try {
   }
   console.log('Справочник: 16 снимков, поиск, фильтры, история подходов, темп гребли и переход в отчёт');
   const cardioHome = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block',
-    viewport: { width: 360, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+    viewport: { width: 360, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark', timezoneId: 'UTC' });
   const cardioPage = await cardioHome.newPage();
   const cardioFile = 'workouts/qa-cardio.json';
   await cardioPage.route('**/data/index.json', route => route.fulfill({ json: [{ file: cardioFile }] }));
   await cardioPage.route('**/data/' + cardioFile, route => route.fulfill({ json: photoPlan }));
-  await cardioPage.goto(base + '/capture/');
+  const firstDay = new Date('2026-12-01T12:00:00Z');
+  const nextDay = new Date('2026-12-02T12:00:00Z');
   const cardioCover = cardioPage.locator('.lead-cover-cardio img');
-  await cardioCover.waitFor();
-  assert.match(await cardioCover.getAttribute('src'), /\/cardio\.jpg$/);
-  assert.ok(await cardioCover.evaluate(async image => {
-    await image.decode();
-    return image.naturalWidth > 0;
-  }));
+  const readCardioCover = async date => {
+    await cardioPage.clock.setFixedTime(date);
+    await cardioPage.goto(base + '/capture/');
+    await cardioCover.waitFor();
+    assert.ok(await cardioCover.evaluate(async image => {
+      await image.decode();
+      return image.naturalWidth > 0;
+    }));
+    return cardioCover.getAttribute('src');
+  };
+  const firstCover = await readCardioCover(firstDay);
+  await screenshot(cardioPage, 'home-cardio-alt', 'dark', 360);
+  assert.equal(await readCardioCover(firstDay), firstCover);
+  const secondCover = await readCardioCover(nextDay);
+  assert.deepEqual(new Set([firstCover, secondCover]), new Set(['./covers/cardio.jpg', './covers/cardio-2.jpg']));
   await screenshot(cardioPage, 'home-cardio', 'dark', 360);
   await start(cardioPage);
   await cardioPage.locator('.block').first().waitFor();
@@ -365,7 +375,7 @@ try {
     assert.equal(pageColors.nav, pageColors.page);
     const lead = page.locator('.lead');
     const cover = lead.locator('img');
-    assert.match(await cover.getAttribute('src'), /\/strength\.jpg$/);
+    assert.match(await cover.getAttribute('src'), /\/strength(?:-2)?\.jpg$/);
     assert.ok(await cover.evaluate(async image => {
       await image.decode();
       return image.naturalWidth > 0;
