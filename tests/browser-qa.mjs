@@ -239,6 +239,25 @@ try {
     await context.close();
   }
   console.log('Справочник: 16 снимков, поиск, фильтры, история подходов, темп гребли и переход в отчёт');
+  const cardioHome = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block',
+    viewport: { width: 360, height: 800 }, deviceScaleFactor: 1, colorScheme: 'dark' });
+  const cardioPage = await cardioHome.newPage();
+  const cardioFile = 'workouts/qa-cardio.json';
+  await cardioPage.route('**/data/index.json', route => route.fulfill({ json: [{ file: cardioFile }] }));
+  await cardioPage.route('**/data/' + cardioFile, route => route.fulfill({ json: photoPlan }));
+  await cardioPage.goto(base + '/capture/');
+  const cardioCover = cardioPage.locator('.lead-cover-cardio img');
+  await cardioCover.waitFor();
+  assert.match(await cardioCover.getAttribute('src'), /\/cardio\.jpg$/);
+  assert.ok(await cardioCover.evaluate(async image => {
+    await image.decode();
+    return image.naturalWidth > 0;
+  }));
+  await screenshot(cardioPage, 'home-cardio', 'dark', 360);
+  await start(cardioPage);
+  await cardioPage.locator('.block').first().waitFor();
+  await cardioHome.close();
+
   const flow = await browser.newContext({...devices['Pixel 7'], viewport:{width:412,height:823}});
   const page = await flow.newPage();
   await page.goto(base + '/update/');
@@ -344,6 +363,14 @@ try {
     assert.equal(pageColors.theme, theme === 'dark' ? '#121310' : '#F9F9F5');
     assert.equal(pageColors.page, theme === 'dark' ? 'rgb(18, 19, 16)' : 'rgb(249, 249, 245)');
     assert.equal(pageColors.nav, pageColors.page);
+    const lead = page.locator('.lead');
+    const cover = lead.locator('img');
+    assert.match(await cover.getAttribute('src'), /\/strength\.jpg$/);
+    assert.ok(await cover.evaluate(async image => {
+      await image.decode();
+      return image.naturalWidth > 0;
+    }));
+    assert.ok((await lead.getByRole('button', { name: 'Начать тренировку' }).boundingBox()).height >= 72);
     await screenshot(page,'home',theme,width);
     await start(page);
     const illustrations = page.locator('.block .exercise-media img');
