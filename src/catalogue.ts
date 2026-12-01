@@ -228,7 +228,9 @@ function alternatives(ex: Exercise, exercises: Exercise[]) {
   const peers = exercises.filter(item => item.id !== ex.id && kindOf(item) === kindOf(ex));
   const score = (item: Exercise) => item.muscles_primary.filter(code => ex.muscles_primary.includes(code)).length;
   const explicit = (ex.alternatives ?? []).flatMap(id => peers.find(item => item.id === id) ?? []);
-  const related = peers.filter(item => !explicit.includes(item) && score(item) > 0)
+  // Дополняем только упражнениями на ту же главную мышцу: трицепс на блоке — не замена жиму лёжа.
+  const main = ex.muscles_primary[0];
+  const related = peers.filter(item => !explicit.includes(item) && score(item) > 0 && item.muscles_primary.includes(main))
     .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name, 'ru'));
   return [...explicit, ...related].slice(0, 3);
 }
