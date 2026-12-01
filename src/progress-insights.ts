@@ -135,7 +135,8 @@ export function recordEvents(history: Completed[], start: Date) {
         const next = items[key]!, old = records[key];
         if (old && !meaningful(key, next, old)) continue;
         records[key] = next;
-        if (at >= +start) events.push({ exercise, key, old, next });
+        // Первый подход с весом — это стартовая точка, а не рекорд: событие только при улучшении.
+        if (old && at >= +start) events.push({ exercise, key, old, next });
       }
       current.set(exercise, records);
     }

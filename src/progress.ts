@@ -72,6 +72,7 @@ const unitLabel = (label: string, unit: string) => html(label) + (unit ? ` <i>${
 function badge(diff: number, unit = '', lower = false, neutral = false, format = digits) {
   const better = lower ? diff < 0 : diff > 0;
   const direction = !diff || neutral ? '' : better ? 'up' : 'down';
+  if (!diff) return '<span class="delta">без изменений</span>';
   return `<span class="delta ${direction}">${direction === 'up' ? '↑ ' : direction ? '↓ ' : ''}${signed(diff, format)}${unit}</span>`;
 }
 
@@ -192,13 +193,16 @@ function balances(week: Date, load: Record<string, number>, active: string[], ea
       </div>` : empty('силовой тренировки на этой неделе')}`;
 }
 
+const addedWeight = ['pull_up', 'dip', 'hanging_knee_raise', 'assisted_pull_up'];
 function recordFeed(records: ReturnType<typeof recordEvents>, name: (id: string) => string) {
   if (!records.events.length && !records.current.size) return empty('первого подхода с весом');
   const events = progressState.records ? records.events : records.events.slice(0, 5);
   const best = baseExercises.flatMap(id => {
     const result = records.current.get(id);
-    return result?.weight ? [`<tr><th scope="row">${html(name(id))}</th><td>${recordValue('weight', result.weight)}</td>
-      <td>${result.estimated ? recordValue('estimated', result.estimated) : '—'}</td></tr>`] : [];
+    // Для подтягиваний и брусьев вес — добавочный: показываем «+2,5 кг», расчёт по Эпли для него не имеет смысла.
+    const added = addedWeight.includes(id);
+    return result?.weight ? [`<tr><th scope="row">${html(name(id))}</th><td>${added ? '+' : ''}${recordValue('weight', result.weight)}</td>
+      <td>${result.estimated && !added ? recordValue('estimated', result.estimated) : '—'}</td></tr>`] : [];
   });
   return `${events.length ? `<div class="card"><ol class="progress-records">${events.map(event =>
     `<li><time>${dateShort.format(event.next.date)}</time><div><strong>${html(name(event.exercise))}</strong>

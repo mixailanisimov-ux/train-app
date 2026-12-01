@@ -104,7 +104,8 @@ try {
       if (i === 1) await page.getByRole('button', { name: '3 месяца', exact: true }).click();
       await page.locator('.progress-week-label').waitFor();
       assert.equal(await page.locator('.progress-heat-day').count(), 84);
-      assert.equal(await page.locator('.progress-records li').count(), 5);
+      // В реальных 5 тренировках улучшений к прошлому разу нет — первые подходы не считаются рекордами.
+      assert.equal(await page.locator('.progress-records li').count(), i === 0 ? 0 : 5);
       assert.ok(await page.locator('.progress-pulse-column .zone-bar').count() >= (i === 1 ? 10 : 3));
       const loadWeek = page.locator('[data-action="progress-select-week"]').nth(i === 1 ? 11 : 2);
       await loadWeek.click();
