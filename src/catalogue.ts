@@ -157,7 +157,9 @@ export function catalogueResults({ exercises, sessions, plans }: Catalogue) {
     && (!catalogueState.muscle || inGroup([...ex.muscles_primary, ...ex.muscles_secondary]))
     && query.every(token => normalized(ex.name + ' ' + ex.equipment + ' ' + equipment(ex)).includes(token)))
     .map(ex => ({ ex, planned: planned.has(ex.id), data: performance(ex, history), group: exerciseGroup(ex),
-      helper: Boolean(catalogueState.muscle) && !inGroup(ex.muscles_primary) }))
+      // Основной раздел — только упражнения, чья главная мышца из выбранной группы (жим лёжа
+      // нагружает трицепс, но это упражнение на грудь — оно уходит во «вспомогательную нагрузку»).
+      helper: Boolean(catalogueState.muscle) && exerciseGroup(ex) !== catalogueState.muscle }))
     .sort((a, b) => Number(b.planned) - Number(a.planned) || b.data.rows.length - a.data.rows.length || a.ex.name.localeCompare(b.ex.name, 'ru'));
   const main = list.filter(entry => !entry.helper), helpers = list.filter(entry => entry.helper);
   const allSections = main.some(item => !item.group) ? [...sections, { id: '', label: 'Другие упражнения' }] : sections;

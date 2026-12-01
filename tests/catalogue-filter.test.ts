@@ -26,3 +26,13 @@ test('chest filter does not show triceps-only exercises as chest work', () => {
   expect(idsIn(html, 'chest')).toEqual(expect.arrayContaining(['bench_press', 'incline_dumbbell_press']));
   expect(html).not.toContain('#exercise/rope_pushdown');
 });
+
+test('strength + arms shows only arm exercises in the main sections', () => {
+  catalogueState.muscle = 'arms';
+  catalogueState.kind = 'strength';
+  const html = catalogueResults({ exercises, sessions: [], plans: [] });
+  const main = sections(html).filter(id => id !== 'helpers');
+  expect(main).toEqual(['arms']);
+  expect(idsIn(html, 'arms')).toEqual(expect.arrayContaining(['hammer_curl', 'rope_pushdown', 'preacher_curl', 'dip']));
+  expect(idsIn(html, 'helpers')).toContain('bench_press');
+});

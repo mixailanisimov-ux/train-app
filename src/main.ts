@@ -122,7 +122,9 @@ function home() {
   const doneDays = new Set(week.map(session => dayKey(new Date(session.finished))));
   const dayCircles = daysOfWeek(now).map((day, i) => {
     const done = doneDays.has(dayKey(day));
-    return `<div class="week-day"><small>${weekdays[i]}</small><span class="${done ? 'done' : ''}"
+    const isToday = dayKey(day) === dayKey(now);
+    return `<div class="week-day${isToday ? ' today' : ''}"><small>${weekdays[i]}</small><span class="${done ? 'done' : ''}"
+      ${isToday ? 'aria-current="date"' : ''}
       aria-label="${dateLabel(+day)}${done ? ' · тренировка выполнена' : ''}">${done ? icon('check') : day.getDate()}</span></div>`;
   }).join('');
   const inProgress = sessions.filter(session => session.finished === null);
