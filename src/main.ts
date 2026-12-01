@@ -85,12 +85,17 @@ function photoUrl(blob: Blob) {
   photoUrls.push(url);
   return url;
 }
+const workoutCovers = {
+  strength: ['strength', 'strength-2', 'strength-squat', 'strength-deadlift', 'strength-cable-row'],
+  cardio: ['cardio', 'cardio-2', 'cardio-airbike', 'cardio-skierg', 'cardio-elliptical'],
+};
 function workoutCard(plan: Plan, today: string) {
   const date = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
     .format(new Date(plan.date + 'T12:00:00'));
   const cover = plan.type === 'cardio' ? 'cardio' : 'strength';
   const dayIndex = Date.parse(today) / 86_400_000;
-  const coverFile = dayIndex % 2 ? cover + '-2' : cover;
+  const covers = workoutCovers[cover];
+  const coverFile = covers[dayIndex % covers.length];
   return `<section class="lead">
     <div class="lead-cover lead-cover-${cover}">
       <img src="./covers/${coverFile}.jpg" alt="" width="840" height="1050" fetchpriority="high">

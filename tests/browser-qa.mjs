@@ -245,8 +245,8 @@ try {
   const cardioFile = 'workouts/qa-cardio.json';
   await cardioPage.route('**/data/index.json', route => route.fulfill({ json: [{ file: cardioFile }] }));
   await cardioPage.route('**/data/' + cardioFile, route => route.fulfill({ json: photoPlan }));
-  const firstDay = new Date('2026-12-01T12:00:00Z');
-  const nextDay = new Date('2026-12-02T12:00:00Z');
+  const firstDay = new Date('2026-12-03T12:00:00Z');
+  const nextDay = new Date('2026-12-04T12:00:00Z');
   const cardioCover = cardioPage.locator('.lead-cover-cardio img');
   const readCardioCover = async date => {
     await cardioPage.clock.setFixedTime(date);
@@ -259,11 +259,19 @@ try {
     return cardioCover.getAttribute('src');
   };
   const firstCover = await readCardioCover(firstDay);
-  await screenshot(cardioPage, 'home-cardio-alt', 'dark', 360);
+  await screenshot(cardioPage, 'home-cardio', 'dark', 360);
   assert.equal(await readCardioCover(firstDay), firstCover);
   const secondCover = await readCardioCover(nextDay);
-  assert.deepEqual(new Set([firstCover, secondCover]), new Set(['./covers/cardio.jpg', './covers/cardio-2.jpg']));
-  await screenshot(cardioPage, 'home-cardio', 'dark', 360);
+  await screenshot(cardioPage, 'home-cardio-alt', 'dark', 360);
+  const seenCovers = [firstCover, secondCover];
+  for (const day of [5, 6, 7]) {
+    seenCovers.push(await readCardioCover(new Date(`2026-12-0${day}T12:00:00Z`)));
+  }
+  assert.deepEqual(new Set(seenCovers), new Set([
+    './covers/cardio.jpg', './covers/cardio-2.jpg', './covers/cardio-airbike.jpg',
+    './covers/cardio-skierg.jpg', './covers/cardio-elliptical.jpg',
+  ]));
+  assert.equal(await readCardioCover(new Date('2026-12-08T12:00:00Z')), firstCover);
   await start(cardioPage);
   await cardioPage.locator('.block').first().waitFor();
   await cardioHome.close();
@@ -375,7 +383,7 @@ try {
     assert.equal(pageColors.nav, pageColors.page);
     const lead = page.locator('.lead');
     const cover = lead.locator('img');
-    assert.match(await cover.getAttribute('src'), /\/strength(?:-2)?\.jpg$/);
+    assert.match(await cover.getAttribute('src'), /\/strength(?:-2|-squat|-deadlift|-cable-row)?\.jpg$/);
     assert.ok(await cover.evaluate(async image => {
       await image.decode();
       return image.naturalWidth > 0;
