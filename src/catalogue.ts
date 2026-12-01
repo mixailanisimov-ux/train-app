@@ -135,11 +135,14 @@ function exerciseCard(exercise: Exercise, data: ReturnType<typeof performance>, 
   const field = data.kind === 'cardio' ? data.fields[0] : null;
   const result = data.kind === 'strength' && data.best ? approach(data.best, exercise.id) : field ? valueText(field.best, field) : '';
   const trend = data.kind === 'strength' ? spark(data.points, data.assistance) : field ? spark(field.points, field.inverse) : '';
-  return `<a class="catalogue-card ${kindOf(exercise)}" href="#exercise/${html(exercise.id)}">${exerciseMedia(exercise, prefix + exercise.id)}
-    <strong>${html(exercise.name)}</strong><small class="catalogue-equip">${equipmentIcon(label)}${label}</small>
-    <div class="chips">${muscleChips(exercise.muscles_primary.slice(0, 2))}${planned ? '<span class="catalogue-planned">В плане</span>' : ''}</div>
-    ${data.rows.length ? `<small class="catalogue-result">${workoutCount(data.rows.length)}${result ? ` · лучший: ${result}` : ''}</small>${trend}` : ''}
-    </a>`;
+  const art = exerciseMedia(exercise, prefix + exercise.id);
+  return `<a class="catalogue-card ${kindOf(exercise)}" href="#exercise/${html(exercise.id)}">
+    ${art ? `<div class="catalogue-art">${art}</div>` : ''}
+    <div class="catalogue-copy">
+      <strong>${html(exercise.name)}</strong><small class="catalogue-equip">${equipmentIcon(label)}${label}</small>
+      <div class="chips">${muscleChips(exercise.muscles_primary.slice(0, 2))}${planned ? '<span class="catalogue-planned">В плане</span>' : ''}</div>
+      ${data.rows.length ? `<small class="catalogue-result">${workoutCount(data.rows.length)}${result ? ` · лучший: ${result}` : ''}</small>${trend}` : ''}
+    </div></a>`;
 }
 
 export function catalogueResults({ exercises, sessions, plans }: Catalogue) {

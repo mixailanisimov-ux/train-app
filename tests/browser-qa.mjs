@@ -194,6 +194,19 @@ try {
       return boxes.slice(1).every((box, i) => box.left > boxes[i].right);
     }));
     await loadImages(page, '#catalogue .catalogue-card img');
+    const cardLayout = await cards.first().evaluate(card => {
+      const art = card.querySelector('.catalogue-art');
+      const copy = card.querySelector('.catalogue-copy');
+      const artBox = art.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const copyBox = copy.getBoundingClientRect();
+      return {
+        fullWidth: artBox.left === cardBox.left && artBox.right === cardBox.right,
+        split: artBox.bottom === copyBox.top && getComputedStyle(art).backgroundColor !== getComputedStyle(card).backgroundColor,
+        fadedEdges: getComputedStyle(art.querySelector('img')).maskComposite.includes('intersect'),
+      };
+    });
+    assert.deepEqual(cardLayout, { fullWidth: true, split: true, fadedEdges: true });
     await page.locator('#toast').waitFor({ state: 'hidden' });
     await screenshot(page, 'catalogue', theme, width, task05, false);
 
