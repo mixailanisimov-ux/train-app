@@ -386,3 +386,98 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 .r-text pre { white-space: pre-wrap; font: 13px/1.5 ui-monospace, monospace; color: var(--muted); margin: 0 0 8px; }
 .band-wrap { margin-top: 24px; }
 .band-wrap > summary { color: var(--muted); }
+
+/* Прогресс */
+.progress-page { font-variant-numeric: tabular-nums; min-width: 0; }
+.progress-section { margin: 24px 0; }
+.progress-period { position: sticky; top: var(--safe-top); z-index: 4; padding: 4px; background: var(--bg); }
+.progress-period button { padding-inline: 5px; }
+.progress-period button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); box-shadow: none; }
+.progress-page .card { margin: 0; min-width: 0; }
+.progress-section > .card + .card, .progress-section > .progress-grid + .card { margin-top: 8px; }
+.progress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.progress-grid.metrics { margin: 0; }
+.progress-grid .card { padding: 12px; }
+.progress-grid .metric { align-content: start; gap: 4px; }
+.progress-grid .metric strong { white-space: normal; font-size: clamp(24px, 7vw, 29px); }
+.progress-grid .metric strong i { display: inline-block; margin-left: 0; }
+.progress-tile-note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 22px; color: var(--muted); }
+.progress-page .delta { justify-self: start; background: var(--bg); font-size: 12px; }
+.progress-page .delta.up { background: var(--accent); }
+.progress-page .delta.down { color: #a03138; }
+@media (prefers-color-scheme: dark) { .progress-page .delta.down { color: #ff9a97; } }
+.progress-spark { display: block; width: 100%; height: 27px; margin-block: 4px; color: var(--accent-ink); }
+.progress-spark polyline { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.progress-spark circle { fill: currentColor; }
+.progress-spark .trend-1 { color: var(--muted); stroke-dasharray: 4 3; }
+.progress-empty { font-size: 14px; }
+.progress-findings, .progress-records { padding-left: 0; list-style: none; }
+.progress-findings li { display: flex; gap: 9px; align-items: baseline; font-size: 14px; }
+.progress-findings li + li { margin-top: 8px; }
+.progress-findings li b { display: grid; place-items: center; flex: 0 0 23px; height: 23px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.progress-findings .muscles b, .progress-findings .cardio b { background: var(--raised); color: var(--ink); }
+.progress-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.progress-legend span { display: inline-flex; gap: 4px; align-items: center; }
+.progress-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.progress-legend .legend-cardio { border-radius: 50%; }
+.legend-strength { background: var(--accent); }
+.legend-cardio { background: var(--ink); opacity: .8; }
+.progress-legend .legend-line { background: var(--accent-ink); height: 2px; width: 12px; }
+.progress-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.progress-weeks { width: max-content; position: relative; grid-template-columns: repeat(var(--weeks), 48px); gap: 0; padding-block: 3px; }
+.progress-weeks .day { gap: 5px; background: transparent; padding: 0 2px 6px; border-radius: 8px; }
+.progress-weeks .day[aria-pressed=true] { background: var(--raised); }
+.progress-week-stack { display: flex; flex-direction: column; justify-content: end; width: 28px; height: 92px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+.progress-week-stack i { display: block; flex-shrink: 0; }
+.progress-average { position: absolute; top: 3px; left: 0; width: 100%; height: 92px; pointer-events: none; }
+.progress-average polyline { fill: none; stroke: var(--accent-ink); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.progress-dots { display: flex; gap: 3px; }
+.progress-dots i { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--muted); }
+.progress-dots .filled { background: var(--ink); border-color: var(--ink); }
+.progress-week-label { margin-top: 9px; }
+.progress-week-label small, .progress-records small { display: block; color: var(--muted); }
+.progress-lift summary { display: block; cursor: pointer; min-height: 48px; }
+.progress-lift summary::-webkit-details-marker { display:none; }
+.progress-lift summary::marker { content: ''; }
+.progress-lift-name { font-size: 14px; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.progress-trophy .icon { width: 17px; height: 17px; color: var(--accent-ink); }
+.progress-lift[open] { grid-column: 1/-1; }
+.progress-lift[open] > summary { max-width: 280px; }
+.progress-lift-details .chart svg { width: 100%; }
+.progress-lift-details .series-0 :is(polyline, circle) { stroke: var(--accent-ink); }
+.progress-page .stats-table { font-size: 13px; overflow-wrap: anywhere; }
+.progress-page .stats-table th { font-weight: 620; }
+.progress-page .stats-table td:last-child, .progress-page .stats-table th:last-child { padding-right: 0; }
+.progress-muscles .body-map { width: min(230px, 90%); margin: 4px auto 12px; }
+.progress-muscles .body-map figcaption { display: none; }
+.progress-muscle-track { grid-column: 1/-1; height: 8px; border-radius: var(--pill); background: var(--raised); position: relative; }
+.progress-muscle-track i { position: absolute; height: 100%; border-radius: inherit; }
+.progress-muscle-track .guide { background: color-mix(in srgb, var(--accent) 48%, var(--raised)); }
+.progress-muscle-track .observed { left: 0; top: 2px; height: 4px; background: var(--accent-ink); }
+.progress-muscles .chips { align-items: center; margin-top: 12px; }
+.progress-muscles .chips strong { font-size: 13px; padding-right: 4px; }
+.progress-more { margin-top: 8px; background: var(--bg); }
+.progress-records { margin: 0; }
+.progress-records li { padding: 8px 0; display: grid; grid-template-columns: 63px minmax(0, 1fr); align-items: baseline; gap: 6px; line-height: 1.3; }
+.progress-records li + li { border-top: 1px solid var(--line); }
+.progress-records time { font-size: 12px; color: var(--muted); }
+.progress-records li strong { font-size: 15px; }
+.progress-pulse-weeks { display: grid; grid-template-columns: repeat(var(--weeks), minmax(39px, 1fr)); width: max(100%, calc(var(--weeks) * 39px)); }
+.progress-pulse-week { text-align: center; font-size: 11px; }
+.progress-pulse-week small { font-size: inherit; color: var(--muted); }
+.progress-pulse-column { position: relative; width: 25px; height: 88px; margin: 10px auto 2px; }
+.progress-pulse-column .zone-bar { position: absolute; inset: 0; flex-direction: column-reverse; gap: 0; height: auto; margin: 0; border-radius: 5px; }
+.progress-heart { position: absolute; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%;
+  background: var(--bg); left: calc(50% - 4px); transform: translateY(50%); }
+.progress-heat-layout { display: grid; grid-template-columns: 23px minmax(0, 1fr); gap: 3px; margin-block: 8px; }
+.progress-heat-labels { display: grid; grid-template-rows: repeat(7, 48px); align-items: center; color: var(--muted); }
+.progress-heat-labels small { font-size: 11px; }
+.progress-heat-grid { display: grid; width: max-content; grid-template: repeat(7, 48px) / repeat(12, 48px); grid-auto-flow: column; }
+.progress-heat-day { padding: 0; display: grid; place-items: center; background: transparent; font-size: 11px; color: var(--muted); text-decoration: none; }
+.progress-heat-day span { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 5px; background: var(--bg); }
+.progress-heat-day.strength span, .progress-heat-day.mixed span { background: color-mix(in srgb, var(--accent) var(--intensity), var(--raised)); color: var(--on-accent); font-weight: 720; }
+.progress-heat-day.cardio span { background: color-mix(in srgb, #34372d var(--intensity), #64695b); color: #fafaf4; border-radius: 50%; font-weight: 720; }
+.progress-heat-day.mixed span { border: 2px dashed var(--on-accent); }
+.progress-heat-day.today span { outline: 1px solid var(--ink); outline-offset: 2px; }
+.progress-heat-day[aria-pressed=true] span { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+@media (max-width: 374px) { .progress-lifts { grid-template-columns: 1fr; } }

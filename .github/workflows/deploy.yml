@@ -33,12 +33,15 @@ jobs:
         if: success() || failure()
         with:
           name: workout-screenshots
-          path: docs/screenshots/*.png
+          path: docs/screenshots/**/*.png
           if-no-files-found: warn
       - name: Добавление снимков к публикации
         run: |
           mkdir -p dist/docs/screenshots
           cp docs/screenshots/*.png dist/docs/screenshots/
+          cp -R docs/screenshots/task-04 dist/docs/screenshots/
+          mkdir -p dist/docs/design
+          cp -R docs/design/task-04 dist/docs/design/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

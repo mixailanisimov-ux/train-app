@@ -300,8 +300,13 @@ function render(shift = false) {
   else content = home();
   const canUpdate = readyUpdate && !sessions.some(s => s.finished === null);
   app.classList.toggle('workout-page', Boolean(active));
+  const scrollOffsets = new Map(Array.from(app.querySelectorAll<HTMLElement>('[data-progress-scroll]'),
+    element => [element.dataset.progressScroll, element.scrollLeft]));
   app.innerHTML = (readyUpdate ? `<div class="card update">${canUpdate
     ? button('update', 'Обновить приложение') : 'Доступно обновление. Установи его после тренировки.'}</div>` : '') + content;
+  for (const element of app.querySelectorAll<HTMLElement>('[data-progress-scroll]')) {
+    element.scrollLeft = scrollOffsets.get(element.dataset.progressScroll) ?? element.scrollWidth;
+  }
   for (const image of app.querySelectorAll<HTMLImageElement>('.exercise-media img')) {
     const showDiagram = () => image.closest('.exercise-media')?.classList.add('image-missing');
     if (image.complete && !image.naturalWidth) showDiagram();
@@ -471,9 +476,13 @@ async function doAction(event: MouseEvent) {
   }
   if (action?.startsWith('progress-')) {
     if (action === 'progress-week') progressState.weekOffset += Number(id);
-    if (action === 'progress-month') { progressState.monthOffset += Number(id); progressState.day = ''; }
-    if (action === 'progress-period' && id) progressState.period = id;
+    if (action === 'progress-select-week' && id) progressState.selectedWeek = id;
+    if (action === 'progress-period' && (id === 'month' || id === 'quarter' || id === 'all')) {
+      Object.assign(progressState, { period: id, weekOffset: 0, selectedWeek: '', day: '', muscles: false, records: false });
+    }
     if (action === 'progress-day' && id) progressState.day = progressState.day === id ? '' : id;
+    if (action === 'progress-muscles') progressState.muscles = !progressState.muscles;
+    if (action === 'progress-records') progressState.records = !progressState.records;
     render();
     const buttons = app.querySelectorAll<HTMLButtonElement>('button[data-action]');
     Array.from(buttons).find(button => button.dataset.action === action && button.dataset.id === id)?.focus({ preventScroll: true });
@@ -578,11 +587,7 @@ async function protectStorage() {
 async function onChange(event: Event) {
   const target = event.target;
   if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
-  if (target.id === 'progress-exercise') {
-    progressState.exercise = target.value;
-    render();
-    document.querySelector<HTMLElement>('#progress-exercise')?.focus({ preventScroll: true });
-  } else if (target.id === 'muscle') filterCatalogue();
+  if (target.id === 'muscle') filterCatalogue();
   else if (target.id === 'barbell' || target.id === 'dumbbell') {
     steps[target.id] = target.value;
     await saveSetting(db, 'weight-steps', steps);

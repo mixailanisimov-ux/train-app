@@ -27,7 +27,7 @@ const server = createServer(async (req,res) => {
 let updateRoot = baseline;
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = 'http://127.0.0.1:' + server.address().port;
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.QA_CHROMIUM_PATH ? { executablePath: process.env.QA_CHROMIUM_PATH } : {});
 const nav = (page, name) => page.getByRole('navigation',{name:'Разделы'}).getByRole('link',{name,exact:true}).click();
 const start = page => page.getByRole('button',{name:'Начать тренировку',exact:true}).click();
 const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); d.setHours(6,0,0,0); return d; };
@@ -68,15 +68,64 @@ async function importRows(page, entries) {
   await page.getByText(`Импортировано записей: ${entries.length}`, {exact:true}).waitFor();
 }
 const waitWorker = page => page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-async function screenshot(page, screen, theme, width) {
+async function screenshot(page, screen, theme, width, directory = output) {
   await page.evaluate(() => scrollTo(0,0));
   assert.equal(await page.evaluate(() => innerWidth),width);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), theme === 'dark');
-  await page.screenshot({path:resolve(output,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled'});
+  await page.screenshot({path:resolve(directory,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled'});
 }
 
 try {
+  const task04 = resolve(output, 'task-04');
+  await mkdir(task04, { recursive: true });
+  const datasets = await Promise.all(['history-sample', 'progress-demo'].map(async file =>
+    JSON.parse(await readFile(resolve('tests/fixtures', file + '.json'), 'utf8')).sessions));
+  for (const [i, dataset] of datasets.entries()) {
+    for (const theme of ['light', 'dark']) for (const width of [360, 412]) {
+      const context = await browser.newContext({ ...devices['Pixel 7'], colorScheme: theme,
+        viewport: { width, height: width === 360 ? 800 : 880 }, deviceScaleFactor: 1, timezoneId: 'Europe/Moscow' });
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date('2026-12-06T15:00:00+03:00'));
+      await page.goto(base + '/capture/#progress');
+      await page.getByRole('heading', { name: 'Главное за период', exact: true }).waitFor();
+      if (i === 0 && theme === 'light' && width === 360) {
+        assert.equal(await page.locator('.progress-lift').count(), 0);
+        assert.equal(await page.locator('.progress-weeks, .progress-heat-grid, .progress-pulse-weeks').count(), 0);
+        await importRows(page, dataset.slice(0, 1));
+        await nav(page, 'Прогресс');
+        await page.locator('.progress-lift').first().waitFor();
+        assert.equal(await page.locator('.progress-heat-day[href]').count(), 1);
+        assert.equal(await page.locator('.progress-tile-note .delta').count(), 0);
+      }
+      await importRows(page, i === 0 && theme === 'light' && width === 360 ? dataset.slice(1) : dataset);
+      await nav(page, 'Прогресс');
+      if (i === 1) await page.getByRole('button', { name: '3 месяца', exact: true }).click();
+      await page.locator('.progress-week-label').waitFor();
+      assert.equal(await page.locator('.progress-heat-day').count(), 84);
+      assert.equal(await page.locator('.progress-records li').count(), 5);
+      assert.ok(await page.locator('.progress-pulse-column .zone-bar').count() >= (i === 1 ? 10 : 3));
+      const loadWeek = page.locator('[data-action="progress-select-week"]').nth(i === 1 ? 11 : 2);
+      await loadWeek.click();
+      assert.equal(await loadWeek.getAttribute('aria-pressed'), 'true');
+      if (i === 0) await page.getByRole('button', { name: 'Назад · неделя', exact: true }).click();
+      await page.locator('.progress-muscles .body-map').waitFor();
+      assert.ok(await page.locator('.progress-muscles .muscle-row').count() <= 8);
+      const shortCard = page.locator('.progress-lift > summary').first();
+      await shortCard.click();
+      await page.locator('.progress-lift[open] .chart').waitFor();
+      await shortCard.click();
+      assert.ok(await page.locator('.progress-heat-day[href]').first().evaluate(cell => {
+        const { width, height } = cell.getBoundingClientRect();
+        return height >= 48 && width >= 48;
+      }));
+      await screenshot(page, i ? 'progress-demo' : 'progress-real', theme, width, task04);
+      await page.locator('.progress-heat-day[href]').last().click();
+      await page.waitForURL(/#report\//);
+      await context.close();
+    }
+  }
+  console.log('Прогресс: 8 скриншотов, пустая история, одна тренировка, недельные графики, переход в отчёт');
   const flow = await browser.newContext({...devices['Pixel 7'], viewport:{width:412,height:823}});
   const page = await flow.newPage();
   await page.goto(base + '/update/');
@@ -215,17 +264,22 @@ try {
     }
     await page.getByRole('button',{name:'Пропустить',exact:true}).click();
     await page.getByRole('button',{name:'Завершить тренировку',exact:true}).click();
-    await page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true}).waitFor();
+    const claude = page.getByRole('button',{name:'Скопировать отчёт для Claude',exact:true});
+    const reportDetails = page.locator('details').filter({ has: claude });
+    if (await reportDetails.count()) await reportDetails.locator('summary').click();
+    await claude.waitFor();
     await screenshot(page,'report',theme,width);
     await nav(page,'Прогресс');
     await page.getByRole('heading',{name:'Календарь',exact:true}).waitFor();
-    await page.locator('.record-group > summary').first().click();
+    await page.locator('.progress-lift > summary').first().click();
+    await page.locator('.progress-lift[open] .chart').waitFor();
+    await page.locator('.progress-records li').first().waitFor();
     await screenshot(page,'progress',theme,width);
     await page.getByRole('button',{name:'Всё',exact:true}).click();
     await page.getByRole('button',{name:'Назад · неделя',exact:true}).click();
     await page.getByRole('button',{name:'Вперёд · неделя',exact:true}).click();
-    await page.getByRole('button',{name:'Назад · месяц',exact:true}).click();
-    await page.getByRole('button',{name:'Вперёд · месяц',exact:true}).click();
+    await page.getByRole('button',{name:'Показать все',exact:true}).click();
+    assert.ok(await page.locator('.progress-records li').count() > 5);
     await nav(page,'Настройки');
     await page.getByRole('heading',{name:'Настройки',exact:true}).waitFor();
     await screenshot(page,'settings',theme,width);
