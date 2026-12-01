@@ -149,18 +149,28 @@ export function catalogueResults({ exercises, sessions, plans }: Catalogue) {
   const history = completed(sessions);
   const planned = new Set(currentPlan(plans, sessions)?.exercises.map(block => block.exercise_id));
   const query = normalized(catalogueState.query).split(/\s+/).filter(Boolean);
+  // Фильтр по группе мышц: сначала упражнения, где эта группа — основная;
+  // те, где она только помогает, — отдельным разделом в конце, а не вперемешку.
+  const inGroup = (codes: string[]) => codes.some(code => groupByMuscle.get(code) === catalogueState.muscle);
   const list = exercises.filter(ex =>
     (!catalogueState.kind || catalogueState.kind === kindOf(ex))
-    && (!catalogueState.muscle || [...ex.muscles_primary, ...ex.muscles_secondary].some(code => groupByMuscle.get(code) === catalogueState.muscle))
+    && (!catalogueState.muscle || inGroup([...ex.muscles_primary, ...ex.muscles_secondary]))
     && query.every(token => normalized(ex.name + ' ' + ex.equipment + ' ' + equipment(ex)).includes(token)))
-    .map(ex => ({ ex, planned: planned.has(ex.id), data: performance(ex, history), group: exerciseGroup(ex) }))
+    .map(ex => ({ ex, planned: planned.has(ex.id), data: performance(ex, history), group: exerciseGroup(ex),
+      helper: Boolean(catalogueState.muscle) && !inGroup(ex.muscles_primary) }))
     .sort((a, b) => Number(b.planned) - Number(a.planned) || b.data.rows.length - a.data.rows.length || a.ex.name.localeCompare(b.ex.name, 'ru'));
-  const allSections = list.some(item => !item.group) ? [...sections, { id: '', label: 'Другие упражнения' }] : sections;
-  return list.length ? allSections.map(({ id, label }) => {
-    const entries = list.filter(entry => entry.group === id);
-    return entries.length ? `<section class="catalogue-group" data-group="${id || 'other'}"><h2>${label} <small>${entries.length}</small></h2>
-      <div class="catalogue-grid">${entries.map(({ ex, data, planned }) => exerciseCard(ex, data, planned, 'catalogue-')).join('')}</div></section>` : '';
-  }).join('') : '<p class="muted catalogue-empty">Упражнения не найдены.</p>';
+  const main = list.filter(entry => !entry.helper), helpers = list.filter(entry => entry.helper);
+  const allSections = main.some(item => !item.group) ? [...sections, { id: '', label: 'Другие упражнения' }] : sections;
+  const grid = (entries: typeof list) =>
+    `<div class="catalogue-grid">${entries.map(({ ex, data, planned }) => exerciseCard(ex, data, planned, 'catalogue-')).join('')}</div>`;
+  const label = groups.find(([id]) => id === catalogueState.muscle)?.[1] ?? '';
+  return list.length ? allSections.map(({ id, label: title }) => {
+    const entries = main.filter(entry => entry.group === id);
+    return entries.length ? `<section class="catalogue-group" data-group="${id || 'other'}"><h2>${title} <small>${entries.length}</small></h2>${grid(entries)}</section>` : '';
+  }).join('') + (helpers.length ? `<section class="catalogue-group catalogue-helpers" data-group="helpers">
+      <h2>${html(label)}: вспомогательная нагрузка <small>${helpers.length}</small></h2>
+      <p class="muted small">Здесь эта группа мышц работает как вспомогательная.</p>${grid(helpers)}</section>` : '')
+    : '<p class="muted catalogue-empty">Упражнения не найдены.</p>';
 }
 
 export function cataloguePage(context: Catalogue) {
