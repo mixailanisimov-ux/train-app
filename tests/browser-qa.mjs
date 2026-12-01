@@ -73,7 +73,8 @@ async function screenshot(page, screen, theme, width, directory = output) {
   assert.equal(await page.evaluate(() => innerWidth),width);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), theme === 'dark');
-  await page.screenshot({path:resolve(directory,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled'});
+  const captureStyle = directory === output ? undefined : '.shell { position: relative; } nav { position: absolute; }';
+  await page.screenshot({path:resolve(directory,`${screen}-${theme}-${width}.png`),fullPage:true,animations:'disabled',style:captureStyle});
 }
 
 try {
@@ -126,6 +127,7 @@ try {
         const { width, height } = cell.getBoundingClientRect();
         return height >= 48 && width >= 48;
       }));
+      await page.locator('#toast').waitFor({ state: 'hidden' });
       await screenshot(page, i ? 'progress-demo' : 'progress-real', theme, width, task04);
       await page.locator('.progress-heat-day[href]').last().click();
       await page.waitForURL(/#report\//);
