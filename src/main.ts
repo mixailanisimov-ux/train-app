@@ -1,5 +1,5 @@
 import { bandMetrics, createSession, metrics } from './types.js';
-import type { BandMetric, Exercise, Metric, Plan, Session } from './types.js';
+import type { BandMetric, Block, Cardio, Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
 import { importBackup, exportBackup } from './backup.js';
 import { recognizePhoto, recognizeMiFitness, compressPhoto } from './ocr.js';
@@ -165,6 +165,11 @@ function updateProgress() {
     for (const row of group.querySelectorAll('.set-row')) row.classList.toggle('set-current', row === next);
   }
 }
+const exercisesWithDisplay = new Set(['treadmill', 'rower', 'ski_erg', 'air_bike', 'elliptical']);
+function canAttachDisplayPhoto(block: Block | undefined): block is Cardio {
+  return block !== undefined && 'log_fields' in block && exercisesWithDisplay.has(block.exercise_id);
+}
+
 function workout(session: Session) {
   return `<div class="workout-header"><h1>${html(session.plan.title)}</h1>
     <div class="progress-label"><span>Выполнено</span><strong id="progress-label"></strong></div>
@@ -202,11 +207,11 @@ function workout(session: Session) {
             'cardio', log.cardio[key] ?? '', key, ['pace_500m', 'duration_min'].includes(key) ? 'text' : 'decimal')).join('')}</div>
             <button type="button" data-action="cardio" aria-pressed="${log.done}" class="check cardio-check">${log.done ? 'Выполнено' : 'Готово'}</button>`}
         <label class="field note"><span>Заметка к упражнению</span><textarea data-field="block-note" rows="2">${html(log.note)}</textarea></label>
-        <div class="actions photos">
+        ${canAttachDisplayPhoto(block) ? `<div class="actions photos">
           <label class="file-button">Фото<input type="file" accept="image/*" capture="environment" data-photo aria-label="Снять фото"${editing ? ' disabled' : ''}></label>
           <label class="file-button">Галерея<input type="file" accept="image/*" data-photo aria-label="Выбрать фото из галереи"${editing ? ' disabled' : ''}></label>
           ${editing ? '<span class="muted" role="status">Обрабатываю фото…</span>' : ''}
-        </div>
+        </div>` : ''}
         ${log.photos.length ? `<div class="photo-grid">${log.photos.map(photo => {
           const url = photoUrl(photo.blob);
           return `<div><a href="${url}" target="_blank" rel="noopener" aria-label="Открыть фото"><img src="${url}" alt="Фото упражнения"></a>
@@ -393,11 +398,12 @@ function setInput(target: HTMLInputElement | HTMLTextAreaElement) {
   void persist(active);
 }
 async function addPhoto(file: File, session: Session, index: number) {
+  const block = session.plan.exercises[index];
+  if (!canAttachDisplayPhoto(block)) return;
   const key = session.id + '/' + index;
   if (busy.has(key)) return;
   busy.add(key);
   render();
-  const block = session.plan.exercises[index];
   const log = session.blocks[index];
   try {
     const blob = await compressPhoto(file);
@@ -405,7 +411,6 @@ async function addPhoto(file: File, session: Session, index: number) {
     log.photos.push({ id: crypto.randomUUID(), blob });
     await persist(session);
     render();
-    if (!('log_fields' in block)) return;
     try {
       const recognized = await recognizePhoto(blob, block.exercise_id);
       if (!sessions.includes(session)) return;
