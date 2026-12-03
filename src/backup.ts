@@ -34,7 +34,7 @@ export async function exportSession(session: Session, history: Session[], name: 
   const date = dayKey(new Date(session.finished ?? session.started));
   const { report } = summary(session, history, name);
   return {
-    filename: `trenirovka-${date}-${session.id}.txt`,
+    filename: `trenirovka-${session.id.startsWith(date) ? session.id : `${date}-${session.id}`}.txt`,
     content: JSON.stringify({ version: 1, report, sessions: [await serializeSession(session, true)] }),
   };
 }

@@ -31,6 +31,7 @@ describe('exportSession', () => {
     expect((await exportSession(session, [], name)).filename).toBe('trenirovka-2026-12-05-qa-photo.txt');
     const draft = { ...session, finished: null, started: Date.parse('2026-12-06T01:30:00+03:00') };
     expect((await exportSession(draft, [], name)).filename).toBe('trenirovka-2026-12-06-qa-photo.txt');
+    expect((await exportSession({ ...session, id: '2026-12-05-t6' }, [], name)).filename).toBe('trenirovka-2026-12-05-t6.txt');
   });
 
   it('exports one session with the Claude report and round-trips both photos', async () => {

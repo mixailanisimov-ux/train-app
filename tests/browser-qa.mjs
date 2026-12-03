@@ -130,7 +130,8 @@ try {
   const waitingDownload = fallbackPage.waitForEvent('download');
   await fallbackPage.getByRole('button', { name: 'Сохранить на Диск', exact: true }).click();
   const downloaded = await waitingDownload;
-  assert.equal(downloaded.suggestedFilename(), `trenirovka-${dayKey(new Date(entry.finished))}-${entry.id}.txt`);
+  const day = dayKey(new Date(entry.finished));
+  assert.equal(downloaded.suggestedFilename(), `trenirovka-${entry.id.startsWith(day) ? entry.id : `${day}-${entry.id}`}.txt`);
   assert.equal(JSON.parse(await readFile(await downloaded.path(), 'utf8')).sessions[0].id, entry.id);
   await fallbackPage.getByText('Файл скачан', { exact: true }).waitFor();
   assert.equal(await fallbackPage.getByText(/^Сохранено на Диск · /).count(), 0);
