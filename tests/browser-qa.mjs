@@ -404,19 +404,20 @@ try {
       }));
     });
     assert.equal(assets.length, await page.locator('.block').count(), 'Every workout block has a dedicated illustration');
-    const portrait = assets.find(asset => asset.source === 'seated_dumbbell_press.jpg');
-    const landscape = assets.find(asset => asset.source === 'bench_press.jpg');
-    assert.ok(portrait.naturalHeight > portrait.naturalWidth);
-    assert.ok(landscape.naturalWidth > landscape.naturalHeight);
-    assert.equal(portrait.cardHeight, landscape.cardHeight);
-    assert.ok(portrait.cardHeight >= 228);
+    // Не привязываемся к конкретному плану: в ближайшей тренировке может не быть жима.
+    const portrait = assets.find(asset => asset.naturalHeight > asset.naturalWidth);
+    const landscape = assets.find(asset => asset.naturalWidth > asset.naturalHeight);
+    assert.ok(landscape, 'Plan has a landscape illustration');
+    if (portrait) assert.equal(portrait.cardHeight, landscape.cardHeight);
+    assert.ok(new Set(assets.map(asset => asset.cardHeight)).size === 1, 'All illustration cards share one height');
+    assert.ok(landscape.cardHeight >= 228);
     assert.ok(assets.every(asset => asset.fit === 'contain'));
     await page.locator('input[data-field="weight"]').first().fill('62,5');
     await page.getByRole('button',{name:'Подход 1 выполнен',exact:true}).first().click();
     await page.getByRole('button',{name:'Пропустить',exact:true}).waitFor();
     await screenshot(page,'workout',theme,width);
-    if (theme === 'dark' && width === 360) {
-      const portraitBlock = page.locator('.block', { has: page.locator('img[src$="seated_dumbbell_press.jpg"]') });
+    const portraitBlock = page.locator('.block', { has: page.locator('img[src$="seated_dumbbell_press.jpg"]') });
+    if (theme === 'dark' && width === 360 && await portraitBlock.count()) {
       await portraitBlock.locator('.exercise-media').scrollIntoViewIfNeeded();
       await page.screenshot({ path: resolve(output, 'workout-portrait-dark-360.png'), animations: 'disabled' });
     }
