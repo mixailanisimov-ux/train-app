@@ -124,7 +124,8 @@ export function historyPage(ctx: Context) {
           <div class="h-top"><span class="kind">${kindIcon(st.kind)}${kindLabel(st.kind)}</span>
             <small>${weekdayShort[(date.getDay() + 6) % 7]}, ${dayMonth.format(date)} · ${time.format(date)} · ${minutes(st.minutes)}</small></div>
           <div class="h-title"><h3>${html(capital(s.plan.title.replace(/^Тренировка \d+ · /, '')))}</h3>${head ? changeBadge(head.change, head.label) : ''}</div>
-          ${cardMetrics(st)}${zoneBar(s)}${muscleChips(st)}</a>`;
+          ${cardMetrics(st)}${zoneBar(s)}${muscleChips(st)}
+          ${s.sharedAt !== undefined ? '<small class="muted">на Диске</small>' : ''}</a>`;
       }).join('')}</section>`;
   }).join('');
   return `<h1>История</h1>${weekPanel(history)}
@@ -243,6 +244,11 @@ export function reportPage(session: Completed, ctx: Context, extras: { records: 
       <h1>${html(session.plan.title)}</h1>
       <p class="muted">${capital(weekdayLong.format(start))}, ${dayMonth.format(start)} · ${time.format(start)}</p>
       <div class="metrics big">${hero.map(h => `<div class="hero-item">${h}</div>`).join('')}</div></header>
+    <div class="actions">
+      ${ctx.button('share-session', 'Сохранить на Диск', 'primary', session.id)}
+      ${ctx.button('copy', 'Скопировать отчёт для Claude', '', session.id)}
+    </div>
+    ${session.sharedAt !== undefined ? `<p class="muted small">Сохранено на Диск · ${dayShort.format(session.sharedAt).replace(/\.$/, '')}, ${time.format(session.sharedAt)}</p>` : ''}
     ${pulseSection(session, history, ctx)}
     ${muscleRows.length ? `<section class="r-section"><h2>Мышцы</h2><div class="r-muscles">${BodyMap(levels, 'report-map')}
       <ul class="muscle-sets">${muscleRows.map(([code, sets]) => `<li><span>${html(muscles[code])}</span><b>${fmt(sets)}</b>
@@ -254,10 +260,10 @@ export function reportPage(session: Completed, ctx: Context, extras: { records: 
     ${extras.band}
     <section class="r-section r-send"><h2>Отчёт для Claude</h2>
       <p class="muted small">Текстовая версия — по ней Claude планирует следующую тренировку.</p>
-      ${session.blocks.some(b => b.photos.length) || session.band?.photo ? `${typeof navigator.share === 'function'
-        ? '<label class="checkbox"><input type="checkbox" id="share-photos"> Добавить фото при отправке</label>' : ''}` : ''}
-      <div class="actions">${ctx.button('copy', 'Скопировать отчёт для Claude', 'primary', session.id)}
-      ${typeof navigator.share === 'function' ? ctx.button('share', 'Поделиться', '', session.id) : ''}</div>
+      ${typeof navigator.share === 'function' ? `
+        ${session.blocks.some(b => b.photos.length) || session.band?.photo
+          ? '<label class="checkbox"><input type="checkbox" id="share-photos"> Добавить фото при отправке</label>' : ''}
+        <div class="actions">${ctx.button('share', 'Поделиться', '', session.id)}</div>` : ''}
       <details class="r-text"><summary>Показать текст</summary><pre>${html(extras.text)}</pre></details></section>
     <div class="actions">${ctx.button('delete', 'Удалить из истории', 'quiet', session.id)}</div>`;
 }

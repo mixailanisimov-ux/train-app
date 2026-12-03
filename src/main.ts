@@ -1,7 +1,8 @@
 import { bandMetrics, createSession, metrics } from './types.js';
 import type { BandMetric, Block, Cardio, Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
-import { importBackup, exportBackup } from './backup.js';
+import { importBackup, exportBackup, exportSession } from './backup.js';
+import { downloadFile, shareFile } from './share.js';
 import { recognizePhoto, recognizeMiFitness, compressPhoto } from './ocr.js';
 import { amount, exerciseMedia, figure, formattedDate, html, list, ru, summary } from './presentation.js';
 import { cataloguePage, catalogueResults, catalogueState, exercisePage } from './catalogue.js';
@@ -269,8 +270,9 @@ function settings() {
   return `<h1>Настройки</h1><div class="card"><h2>Резервная копия</h2>
     <p>${remind ? 'Прошло две недели. Пора сохранить резервную копию.' : 'Сохрани историю и незавершённые тренировки в JSON.'}</p>
     <label class="checkbox"><input type="checkbox" id="backup-photos" checked> Включить фото</label>
-    <div class="actions">${button('export', 'Скачать копию', 'primary')}${unsaved.size ? button('retry', 'Повторить сохранение') : ''}
-    <label class="file-button">Импортировать<input id="import" type="file" accept=".json,application/json"></label></div></div>
+    <div class="actions">${button('share-backup', 'Сохранить копию на Диск', 'primary')}${button('export', 'Скачать копию')}${unsaved.size ? button('retry', 'Повторить сохранение') : ''}
+    <label class="file-button">Импортировать<input id="import" type="file" accept=".json,.txt,application/json,text/plain"></label></div>
+    <p class="muted small">В первый раз выберите Google Диск → создайте папку «Тренировки». Дальше Диск будет предлагать её сам.</p></div>
     <div class="card"><h2>Хранилище</h2><p>${persistent ? 'Хранилище защищено' : persistentSupported ? 'Хранилище не защищено' : 'Браузер не поддерживает запрос защиты'}</p>
     ${persistentSupported && !persistent ? button('protect', 'Запросить защиту') : ''}</div>
     <div class="card"><h2>Шаг округления веса</h2><div class="filters">
@@ -550,6 +552,13 @@ async function doAction(event: MouseEvent) {
     session.band.photo = null;
     await persist(session);
     render();
+  } else if (action === 'share-session' && session && session.finished !== null) {
+    const { filename, content } = await exportSession(session, sessions, name);
+    if (await shareFile(filename, content, notify) === 'shared' && sessions.includes(session)) {
+      session.sharedAt = Date.now();
+      await persist(session);
+      render();
+    }
   } else if ((action === 'copy' || action === 'share') && session) {
     const { report: text } = summary(session, sessions, name);
     const withPhotos = document.querySelector<HTMLInputElement>('#share-photos')?.checked;
@@ -563,15 +572,16 @@ async function doAction(event: MouseEvent) {
       await navigator.clipboard.writeText(text);
       notify('Отчёт скопирован');
     }
-  } else if (action === 'export') {
+  } else if (action === 'export' || action === 'share-backup') {
     const withPhotos = document.querySelector<HTMLInputElement>('#backup-photos')?.checked ?? true;
     const content = await exportBackup(sessions, withPhotos);
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'moi-trenirovki-' + new Date().toISOString().slice(0, 10) + '.json';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (action === 'share-backup') {
+      const result = await shareFile('moi-trenirovki-' + dayKey(new Date()) + '.txt', content, notify);
+      if (result === 'cancelled') return;
+    } else {
+      const date = new Date().toISOString().slice(0, 10);
+      downloadFile('moi-trenirovki-' + date + '.json', new Blob([content], { type: 'application/json' }));
+    }
     backupDate = Date.now();
     await saveSetting(db, 'backup-date', backupDate);
   } else if (action === 'retry') flush();

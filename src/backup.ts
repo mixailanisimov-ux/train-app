@@ -1,3 +1,5 @@
+import { summary } from './presentation.js';
+import { dayKey } from './statistics.js';
 import { bandMetrics, metrics } from './types.js';
 import type { Session } from './types.js';
 
@@ -10,21 +12,31 @@ function encode(blob: Blob): Promise<string> {
   });
 }
 
-export async function exportBackup(sessions: Session[], includePhotos: boolean) {
-  return JSON.stringify({
-    version: 1,
-    sessions: await Promise.all(sessions.map(async session => ({
-      ...session,
-      blocks: await Promise.all(session.blocks.map(async block => ({
-        ...block,
-        photos: includePhotos
-          ? await Promise.all(block.photos.map(async photo => ({ id: photo.id, data: await encode(photo.blob) })))
-          : [],
-      }))),
-      ...(session.band ? { band: { ...session.band,
-        photo: includePhotos && session.band.photo ? { id: session.band.photo.id, data: await encode(session.band.photo.blob) } : null } } : {}),
+async function serializeSession(session: Session, includePhotos: boolean) {
+  return {
+    ...session,
+    blocks: await Promise.all(session.blocks.map(async block => ({
+      ...block,
+      photos: includePhotos
+        ? await Promise.all(block.photos.map(async photo => ({ id: photo.id, data: await encode(photo.blob) })))
+        : [],
     }))),
-  });
+    ...(session.band ? { band: { ...session.band,
+      photo: includePhotos && session.band.photo ? { id: session.band.photo.id, data: await encode(session.band.photo.blob) } : null } } : {}),
+  };
+}
+
+export async function exportBackup(sessions: Session[], includePhotos: boolean) {
+  return JSON.stringify({ version: 1, sessions: await Promise.all(sessions.map(session => serializeSession(session, includePhotos))) });
+}
+
+export async function exportSession(session: Session, history: Session[], name: (id: string) => string) {
+  const date = dayKey(new Date(session.finished ?? session.started));
+  const { report } = summary(session, history, name);
+  return {
+    filename: `trenirovka-${date}-${session.id}.txt`,
+    content: JSON.stringify({ version: 1, report, sessions: [await serializeSession(session, true)] }),
+  };
 }
 
 const object = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === 'object' && !Array.isArray(raw);
@@ -40,6 +52,7 @@ function validSession(raw: unknown): boolean {
       !Array.isArray(plan.exercises) || !plan.exercises.length ||
       !Array.isArray(raw.blocks) || raw.blocks.length !== plan.exercises.length ||
       !finite(raw.started) || !(raw.finished === null || (finite(raw.finished) && raw.finished >= raw.started)) ||
+      (raw.sharedAt !== undefined && !finite(raw.sharedAt)) ||
       !(raw.restUntil === null || finite(raw.restUntil)) || !string(raw.note)) return false;
   if (raw.band !== undefined) {
     const band = raw.band;

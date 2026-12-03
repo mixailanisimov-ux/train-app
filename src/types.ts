@@ -102,6 +102,7 @@ export interface Session {
   restUntil: number | null;
   blocks: BlockLog[];
   band?: Band;
+  sharedAt?: number;
 }
 export function createSession(plan: Plan): Session {
   return {

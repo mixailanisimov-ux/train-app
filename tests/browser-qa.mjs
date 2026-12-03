@@ -78,6 +78,64 @@ async function screenshot(page, screen, theme, width, directory = output, fullPa
 }
 
 try {
+  const sharing = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+  const sharePage = await sharing.newPage();
+  await sharePage.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async data => {
+      window.__shared = data.files.map(f => ({ name: f.name, type: f.type, size: f.size }));
+    };
+  });
+  const sharePlan = { ...photoPlan, id: 'qa-share-session' };
+  const sharePlanFile = 'workouts/qa-share-session.json';
+  await sharePage.route('**/data/index.json', route => route.fulfill({ json: [{ file: sharePlanFile }] }));
+  await sharePage.route('**/data/' + sharePlanFile, route => route.fulfill({ json: sharePlan }));
+  await sharePage.goto(base + '/capture/');
+  await start(sharePage);
+  await sharePage.getByRole('button', { name: 'Завершить тренировку', exact: true }).click();
+  const shareButton = sharePage.getByRole('button', { name: 'Сохранить на Диск', exact: true });
+  await shareButton.waitFor();
+  assert.ok((await shareButton.boundingBox()).y < sharePage.viewportSize().height);
+  await shareButton.click();
+  await sharePage.getByText('Файл передан', { exact: true }).waitFor();
+  const shared = await sharePage.evaluate(() => window.__shared);
+  assert.equal(shared.length, 1);
+  assert.match(shared[0].name, /^trenirovka-\d{4}-\d{2}-\d{2}-qa-share-session\.txt$/);
+  assert.equal(shared[0].type, 'text/plain');
+  assert.ok(shared[0].size > 0);
+  await sharePage.getByText(/^Сохранено на Диск · /).waitFor();
+  await sharePage.reload();
+  await sharePage.getByText(/^Сохранено на Диск · /).waitFor();
+  await nav(sharePage, 'История');
+  await sharePage.locator('.h-card').getByText('на Диске', { exact: true }).waitFor();
+  await nav(sharePage, 'Настройки');
+  await sharePage.locator('#backup-photos').uncheck();
+  await sharePage.getByRole('button', { name: 'Сохранить копию на Диск', exact: true }).click();
+  await sharePage.waitForFunction(() => window.__shared?.[0]?.name.startsWith('moi-trenirovki-'));
+  const sharedBackup = await sharePage.evaluate(() => window.__shared);
+  assert.equal(sharedBackup.length, 1);
+  assert.match(sharedBackup[0].name, /^moi-trenirovki-\d{4}-\d{2}-\d{2}\.txt$/);
+  assert.equal(sharedBackup[0].type, 'text/plain');
+  assert.ok(sharedBackup[0].size > 0);
+  await sharing.close();
+
+  const fallback = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+  const fallbackPage = await fallback.newPage();
+  await fallbackPage.addInitScript(() => { navigator.canShare = undefined; });
+  await fallbackPage.goto(base + '/capture/');
+  const entry = history.at(-1);
+  await importRows(fallbackPage, [entry]);
+  await nav(fallbackPage, 'История');
+  await fallbackPage.locator('.h-card').first().click();
+  const waitingDownload = fallbackPage.waitForEvent('download');
+  await fallbackPage.getByRole('button', { name: 'Сохранить на Диск', exact: true }).click();
+  const downloaded = await waitingDownload;
+  assert.equal(downloaded.suggestedFilename(), `trenirovka-${dayKey(new Date(entry.finished))}-${entry.id}.txt`);
+  assert.equal(JSON.parse(await readFile(await downloaded.path(), 'utf8')).sessions[0].id, entry.id);
+  await fallbackPage.getByText('Файл скачан', { exact: true }).waitFor();
+  assert.equal(await fallbackPage.getByText(/^Сохранено на Диск · /).count(), 0);
+  await fallback.close();
+
   const task04 = resolve(output, 'task-04');
   await mkdir(task04, { recursive: true });
   const datasets = await Promise.all(['history-sample', 'progress-demo'].map(async file =>
