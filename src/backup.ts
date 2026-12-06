@@ -65,6 +65,8 @@ function validSession(raw: unknown): boolean {
   const blocks = raw.blocks;
   return plan.exercises.every((item, i) => {
     if (!object(item) || !string(item.exercise_id) || (item.cues !== undefined && !strings(item.cues))) return false;
+    if (item.role !== undefined && item.role !== 'warmup' && item.role !== 'cooldown') return false;
+    if (item.added !== undefined && (item.added !== true || item.role === undefined || 'sets' in item)) return false;
     if (item.alternative != null && (!object(item.alternative) || !string(item.alternative.exercise_id) ||
         !string(item.alternative.note))) return false;
     const block: unknown = blocks[i];

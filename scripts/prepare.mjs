@@ -70,6 +70,7 @@ const index = files.map(filename => {
   for (const [i, block] of plan.exercises.entries()) {
     const at = field => `exercises[${i}].${field}`;
     check(block && id(block.exercise_id) && exerciseIds.has(block.exercise_id), path, at('exercise_id'));
+    if (block.role !== undefined) check(['warmup', 'cooldown'].includes(block.role), path, at('role'));
     if (block.cues !== undefined) check(strings(block.cues), path, at('cues'));
     if (block.alternative != null) check(id(block.alternative.exercise_id) && exerciseIds.has(block.alternative.exercise_id) && text(block.alternative.note), path, at('alternative'));
     if ('sets' in block) {

@@ -78,6 +78,38 @@ async function screenshot(page, screen, theme, width, directory = output, fullPa
 }
 
 try {
+  const roleWorkout = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+  const rolePage = await roleWorkout.newPage();
+  await rolePage.goto(base + '/capture/');
+  await start(rolePage);
+  const addMachine = async (label, role, machine) => {
+    await rolePage.getByText(label, { exact: true }).click();
+    await rolePage.locator(`[data-role="${role}"]`).getByRole('button', { name: machine, exact: true }).click();
+  };
+  await addMachine('+ Разминка на тренажёре', 'warmup', 'Гребля');
+  const warmup = rolePage.locator('.block').filter({ has: rolePage.getByRole('heading', { name: 'Разминка · Гребной тренажёр', exact: true }) }).last();
+  const duration = warmup.locator('[data-field="cardio"][data-index="duration_min"]');
+  await duration.fill('5:12');
+  await warmup.locator('[data-field="cardio"][data-index="distance_m"]').fill('1020');
+  await rolePage.getByText('Сохранено', { exact: true }).waitFor();
+  await rolePage.reload();
+  await duration.waitFor();
+  assert.equal(await duration.inputValue(), '5:12');
+  assert.equal(await warmup.locator('[data-field="cardio"][data-index="distance_m"]').inputValue(), '1020');
+  assert.equal(await warmup.locator('input[data-photo]').count(), 2);
+  await addMachine('+ Заминка на тренажёре', 'cooldown', 'Дорожка');
+  const cooldown = rolePage.locator('.block').last();
+  await cooldown.getByRole('heading', { name: 'Заминка · Беговая дорожка', exact: true }).waitFor();
+  await cooldown.locator('[data-field="cardio"][data-index="duration_min"]').fill('4:38');
+  await rolePage.getByRole('button', { name: 'Завершить тренировку', exact: true }).click();
+  const roleSection = rolePage.locator('section').filter({
+    has: rolePage.getByRole('heading', { name: 'Разминка и заминка', exact: true }),
+  });
+  await roleSection.getByText('Разминка · Гребной тренажёр', { exact: true }).last().waitFor();
+  assert.match(await roleSection.innerText(), /5:12.*1020/);
+  assert.match(await roleSection.innerText(), /4:38/);
+  await roleWorkout.close();
+
   const sharing = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
   const sharePage = await sharing.newPage();
   await sharePage.addInitScript(() => {

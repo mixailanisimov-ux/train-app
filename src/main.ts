@@ -1,5 +1,5 @@
-import { bandMetrics, createSession, metrics } from './types.js';
-import type { BandMetric, Block, Cardio, Exercise, Metric, Plan, Session } from './types.js';
+import { bandMetrics, blockRoleLabels, createSession, metrics } from './types.js';
+import type { BandMetric, Block, BlockRole, Cardio, Exercise, Metric, Plan, Session } from './types.js';
 import { openDatabase, readSessions, saveSession, deleteSession, readSetting, saveSetting, mergeSessions } from './db.js';
 import { importBackup, exportBackup, exportSession } from './backup.js';
 import { downloadFile, shareFile } from './share.js';
@@ -11,6 +11,9 @@ import { icon } from './icons.js';
 import { dateLabel, progressPage, progressState, weekdays } from './progress.js';
 import { historyPage, historyState, reportPage, sessionIdsWithRecords } from './history.js';
 import { completed, dayKey, daysOfWeek, progression, sessionRecords, weekSessions, weekStart } from './statistics.js';
+
+import { addCardioBlock, cardioMachines, removeCardioBlock } from './workout-blocks.js';
+import type { CardioMachine } from './workout-blocks.js';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const state = document.querySelector<HTMLElement>('#save-state')!;
@@ -166,9 +169,16 @@ function updateProgress() {
     for (const row of group.querySelectorAll('.set-row')) row.classList.toggle('set-current', row === next);
   }
 }
-const exercisesWithDisplay = new Set(['treadmill', 'rower', 'ski_erg', 'air_bike', 'elliptical']);
 function canAttachDisplayPhoto(block: Block | undefined): block is Cardio {
-  return block !== undefined && 'log_fields' in block && exercisesWithDisplay.has(block.exercise_id);
+  return block !== undefined && 'log_fields' in block && Object.hasOwn(cardioMachines, block.exercise_id);
+}
+
+function cardioPicker(role: BlockRole) {
+  return `<details class="cardio-picker" data-role="${role}">
+    <summary>+ ${blockRoleLabels[role]} на тренажёре</summary>
+    <div class="actions">${Object.entries(cardioMachines).map(([id, machine]) =>
+      button('add-cardio-block', machine.label, '', id)).join('')}</div>
+  </details>`;
 }
 
 function workout(session: Session) {
@@ -176,11 +186,13 @@ function workout(session: Session) {
     <div class="progress-label"><span>Выполнено</span><strong id="progress-label"></strong></div>
     <progress id="progress" aria-label="Выполненные подходы и блоки"></progress></div>
     ${session.plan.warmup.length ? `<details class="card warmup"><summary>Разминка</summary>${list(session.plan.warmup)}</details>` : ''}
+    ${cardioPicker('warmup')}
     ${session.plan.exercises.map((block, i) => {
       const log = session.blocks[i];
       const info = item(block.exercise_id);
       const last = sessions.filter(s => s.id !== session.id && s.finished !== null).sort((a,b) => b.finished! - a.finished!)
-        .flatMap(s => s.plan.exercises.flatMap((exercise,j) => exercise.exercise_id === block.exercise_id ? [s.blocks[j]] : []))
+        .flatMap(s => s.plan.exercises.flatMap((exercise,j) =>
+          exercise.exercise_id === block.exercise_id && exercise.role === block.role ? [s.blocks[j]] : []))
         .find(previous => previous.done || previous.sets.some(set => set.done));
       const lastSets = last?.sets.filter(set => set.done).map(set => set.weight ? `${ru(set.weight)}×${set.reps}` : set.reps);
       const lastCardio = last && 'log_fields' in block ? block.log_fields.filter(key => last.cardio[key]).map(key =>
@@ -190,7 +202,7 @@ function workout(session: Session) {
       const cueList = block.cues?.length ? block.cues : info?.technique ?? [];
       const editing = busy.has(session.id + '/' + i);
       return `<section class="block" data-block="${i}">
-        <div class="block-heading"><h2>${html(name(block.exercise_id))}</h2>
+        <div class="block-heading"><h2 tabindex="-1">${block.role ? blockRoleLabels[block.role] + ' · ' : ''}${html(name(block.exercise_id))}</h2>
         ${previous.length ? `<p class="last">В прошлый раз · ${html(previous.join(', '))}</p>` : ''}</div>
         <div class="block-overview">${exerciseMedia(info, 'block-' + i)}
         <div class="block-info">${'sets' in block
@@ -218,8 +230,10 @@ function workout(session: Session) {
           return `<div><a href="${url}" target="_blank" rel="noopener" aria-label="Открыть фото"><img src="${url}" alt="Фото упражнения"></a>
           ${button('remove-photo', 'Удалить фото', 'quiet', photo.id)}</div>`;
         }).join('')}</div>` : ''}
+        ${'added' in block && block.added ? button('remove-cardio-block', 'Убрать блок', 'quiet') : ''}
         </section>`;
     }).join('')}
+    ${cardioPicker('cooldown')}
     ${session.plan.rules.length ? `<details class="card"><summary>Правила тренировки</summary>${list(session.plan.rules)}</details>` : ''}
     ${bandCard(session)}
     <div class="card"><label class="field"><span>Заметка к тренировке</span><textarea data-field="session-note" rows="3">${html(session.note)}</textarea></label>
@@ -504,7 +518,29 @@ async function doAction(event: MouseEvent) {
     await persist(created);
     void protectStorage();
   } else if (action === 'resume' && session) go('workout/' + id);
-  else if (action === 'finish' && session?.finished === null) {
+  else if ((action === 'add-cardio-block' || action === 'remove-cardio-block') && active) {
+    const workout = active;
+    if (Array.from(busy).some(key => key.startsWith(workout.id + '/'))) {
+      notify('Дождись обработки фото.');
+      return;
+    }
+    let added: number | undefined;
+    if (action === 'add-cardio-block') {
+      const role = target.closest<HTMLElement>('.cardio-picker')?.dataset.role;
+      if ((role !== 'warmup' && role !== 'cooldown') || !id || !Object.hasOwn(cardioMachines, id)) return;
+      added = addCardioBlock(workout, role, id as CardioMachine);
+      if (added === undefined) return;
+    } else {
+      const block = workout.plan.exercises[blockIndex];
+      if (!block || !('added' in block) || !block.added || !log) return;
+      if ((Object.values(log.cardio).some(Boolean) || log.photos.length || log.note.trim() || log.done) &&
+          !confirm('Убрать блок и удалить данные и фото?')) return;
+      if (!removeCardioBlock(workout, blockIndex)) return;
+    }
+    void persist(workout);
+    render();
+    if (added !== undefined) app.querySelector<HTMLElement>(`[data-block="${added}"] h2`)?.focus();
+  } else if (action === 'finish' && session?.finished === null) {
     if (Array.from(busy).some(key => key.startsWith(session.id + '/'))) {
       notify('Дождись обработки фото.');
       return;

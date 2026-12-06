@@ -39,6 +39,8 @@ export const metrics = {
   avg_incline_pct: 'Средний наклон, %', stroke_rate_spm: 'Частота, гребков/мин',
 };
 export type Metric = keyof typeof metrics;
+export type BlockRole = 'warmup' | 'cooldown';
+export const blockRoleLabels = { warmup: 'Разминка', cooldown: 'Заминка' } satisfies Record<BlockRole, string>;
 // Итоги тренировки с браслета (скриншот из Mi Fitness).
 export const bandMetrics = {
   duration: 'Время, ч:мм:сс', kcal_active: 'Активные ккал', kcal_total: 'Всего ккал',
@@ -56,6 +58,7 @@ export interface Band {
 }
 interface BlockBase {
   exercise_id: string;
+  role?: BlockRole;
   cues?: string[];
   alternative?: { exercise_id: string; note: string } | null;
 }
@@ -67,6 +70,7 @@ export interface Strength extends BlockBase {
   rest_sec: number;
 }
 export interface Cardio extends BlockBase {
+  added?: true;
   duration_min: number;
   target: string;
   log_fields: Metric[];
@@ -106,13 +110,17 @@ export interface Session {
 }
 export function createSession(plan: Plan): Session {
   return {
-    id: plan.id, plan, started: Date.now(), finished: null, note: '', restUntil: null,
-    blocks: plan.exercises.map(block => ({
-      sets: 'sets' in block ? Array.from({ length: block.sets }, () => ({
-        weight: block.target_weight === null ? '' : String(block.target_weight),
-        reps: block.reps.match(/^\s*\d+/)?.[0].trim() ?? '', done: false,
-      })) : [],
-      cardio: {}, detected: [], done: false, note: '', photos: [],
-    })),
+    id: plan.id, plan: { ...plan, exercises: [...plan.exercises] }, started: Date.now(), finished: null, note: '', restUntil: null,
+    blocks: plan.exercises.map(createBlockLog),
+  };
+}
+
+export function createBlockLog(block: Block): BlockLog {
+  return {
+    sets: 'sets' in block ? Array.from({ length: block.sets }, () => ({
+      weight: block.target_weight === null ? '' : String(block.target_weight),
+      reps: block.reps.match(/^\s*\d+/)?.[0].trim() ?? '', done: false,
+    })) : [],
+    cardio: {}, detected: [], done: false, note: '', photos: [],
   };
 }

@@ -22,7 +22,28 @@ export function zoneShares(band?: Band) {
 
 export function durationMinutes(session: Completed) {
   const band = clockSeconds(session.band?.values.duration);
-  return Math.max(0, Math.round((band ?? (session.finished - session.started) / 1000) / 60));
+  const elapsed = band ?? (session.finished - session.started) / 1000;
+  // The workout clock already includes time spent on machines.
+  const cardioSeconds = session.plan.exercises.some(block => block.role)
+    ? session.plan.exercises.reduce((total, block, i) => {
+      if ('sets' in block) return total;
+      const duration = session.blocks[i].cardio.duration_min;
+      return total + (timeSeconds(duration) ?? (numberFrom(duration) ?? 0) * 60);
+    }, 0)
+    : 0;
+  return Math.round(Math.max(elapsed, cardioSeconds) / 60);
+}
+
+export function sessionCalories(session: Completed) {
+  const band = bandValue(session.band, 'kcal_active');
+  if (band !== null) return band;
+  let total: number | null = null;
+  session.plan.exercises.forEach((block, i) => {
+    if ('sets' in block) return;
+    const kcal = numberFrom(session.blocks[i].cardio.kcal);
+    if (kcal !== null) total = (total ?? 0) + kcal;
+  });
+  return total;
 }
 
 const distanceKm = (values: Partial<Record<Metric, string>>) => {
@@ -38,6 +59,7 @@ export interface SessionStats {
   tonnage: number;
   sets: number;
   distance: number | null;
+  mainDistance: number | null;
   pace: number | null;   // лучший темп гребли, секунд на 500 м
   speed: number | null;  // лучшая средняя скорость на дорожке, км/ч
   hrAvg: number | null;
@@ -48,12 +70,15 @@ export interface SessionStats {
 }
 
 export function sessionStats(session: Completed, lookup: (id: string) => Exercise | undefined): SessionStats {
-  let distance: number | null = null, pace: number | null = null, speed: number | null = null;
+  let distance: number | null = null, mainDistance: number | null = null;
+  let pace: number | null = null, speed: number | null = null;
   session.plan.exercises.forEach((block, i) => {
     if ('sets' in block) return;
     const values = session.blocks[i].cardio;
     const d = distanceKm(values);
     if (d !== null) distance = (distance ?? 0) + d;
+    if (block.role) return;
+    if (d !== null) mainDistance = (mainDistance ?? 0) + d;
     const p = timeSeconds(values.pace_500m);
     if (p !== null && p > 0) pace = pace === null ? p : Math.min(pace, p);
     const s = numberFrom(values.avg_speed_kmh);
@@ -65,10 +90,11 @@ export function sessionStats(session: Completed, lookup: (id: string) => Exercis
     tonnage: Math.round(session.blocks.reduce((sum, block) => sum + blockVolume(block), 0) * 10) / 10,
     sets: session.blocks.reduce((sum, block) => sum + block.sets.filter(set => set.done).length, 0),
     distance: distance === null ? null : Math.round((distance as number) * 100) / 100,
+    mainDistance,
     pace, speed,
     hrAvg: bandValue(session.band, 'hr_avg'),
     hrMax: bandValue(session.band, 'hr_max'),
-    kcal: bandValue(session.band, 'kcal_active'),
+    kcal: sessionCalories(session),
     load: bandValue(session.band, 'load'),
     muscles: muscleLoad([session], lookup),
   };
@@ -96,7 +122,7 @@ export function headline(current: SessionStats, previous: SessionStats | undefin
   if (pace) return { label: 'темп гребли', change: pace };
   const speed = change(current.speed, previous.speed);
   if (speed) return { label: 'скорость', change: speed };
-  const distance = change(current.distance, previous.distance);
+  const distance = change(current.mainDistance, previous.mainDistance);
   return distance && { label: 'дистанция', change: distance };
 }
 
@@ -108,7 +134,8 @@ export function previousBlock(session: Completed, index: number, history: Comple
   const sameKind = !('sets' in block);
   for (const earlier of history.filter(s => s.id !== session.id && s.finished < session.finished &&
       (!sameKind || s.plan.type === session.plan.type)).reverse()) {
-    const found = earlier.plan.exercises.flatMap((block, i) => block.exercise_id === id ? [earlier.blocks[i]] : [])
+    const found = earlier.plan.exercises.flatMap((candidate, i) =>
+      candidate.exercise_id === id && candidate.role === block.role ? [earlier.blocks[i]] : [])
       .find(log => log.sets.some(set => set.done) || Object.values(log.cardio).some(Boolean));
     if (found) return found;
   }
@@ -157,7 +184,7 @@ export function weekSummary(history: Completed[], start: Date) {
   return {
     count: sessions.length, days,
     load: sum(s => bandValue(s.band, 'load')),
-    kcal: sum(s => bandValue(s.band, 'kcal_active')),
+    kcal: sum(sessionCalories),
     tonnage: Math.round(sessions.reduce((acc, s) => acc + s.blocks.reduce((t, b) => t + blockVolume(b), 0), 0)),
     hasBand: sessions.some(s => s.band && bandValue(s.band, 'load') !== null),
   };

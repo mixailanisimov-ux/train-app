@@ -1,4 +1,4 @@
-import { bandValue, bestSet, zoneShares } from './insights.js';
+import { bandValue, bestSet, sessionCalories, zoneShares } from './insights.js';
 import { addDays, dayKey, exerciseHistory, measured, numberFrom, recordLabels, timeSeconds, tonnage, weekStart } from './statistics.js';
 import type { Completed, Records } from './statistics.js';
 import type { BlockLog, Exercise } from './types.js';
@@ -36,7 +36,7 @@ export function progressPeriod(history: Completed[], today: Date, choice: Period
 
 export function totals(sessions: Completed[]) {
   return { count: sessions.length, weight: tonnage(sessions), load: sum(sessions.map(s => bandValue(s.band, 'load'))),
-    kcal: sum(sessions.map(s => bandValue(s.band, 'kcal_active'))) };
+    kcal: sum(sessions.map(sessionCalories)) };
 }
 
 export function progressWeeks(sessions: Completed[], start: Date, duration: number) {
@@ -155,7 +155,7 @@ export function cardioProgress(sessions: Completed[]) {
     { label: 'Дорожка · дистанция', id: 'treadmill', unit: 'км', inverse: false, read: distance },
   ];
   return definitions.flatMap(({ id, read, ...item }) => {
-    const series = exerciseHistory(sessions.filter(s => s.plan.type === 'cardio'), id).flatMap(({ session, blocks }) => {
+    const series = exerciseHistory(sessions.filter(s => s.plan.type === 'cardio'), id, false).flatMap(({ session, blocks }) => {
       const values = blocks.map(read).filter((value): value is number => value !== null && value > 0);
       return values.length ? [{ at: session.finished, value: item.inverse ? Math.min(...values) : Math.max(...values) }] : [];
     });

@@ -130,6 +130,12 @@ ul { margin: 4px 0 12px; padding-left: 24px; }
 li + li { margin-top: 4px; }
 .block { padding-block: 24px 30px; }
 .block + .block { border-top: 1px solid var(--line); }
+.cardio-picker { margin-block: 12px; }
+.cardio-picker summary { color: var(--muted); cursor: pointer; padding: 10px 0; }
+.cardio-picker .actions { margin-top: 0; }
+.cardio-picker button { border-radius: var(--pill); }
+.role-block + .role-block { margin-top: 8px; }
+.role-block p { margin: 4px 0; }
 .block-heading { margin-bottom: 12px; }
 .block-heading h2 { margin-bottom: 4px; font-size: clamp(25px, 6.5vw, 34px); letter-spacing: -.03em; }
 .block-overview { display: grid; gap: 14px; }

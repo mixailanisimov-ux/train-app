@@ -67,10 +67,10 @@ export const blockVolume = (block: BlockLog) =>
 export const tonnage = (sessions: Completed[]) =>
   sessions.reduce((sum, s) => sum + s.blocks.reduce((total, block) => total + blockVolume(block), 0), 0);
 
-export function exerciseHistory(sessions: Completed[], exercise: string) {
+export function exerciseHistory(sessions: Completed[], exercise: string, includeRoleBlocks = true) {
   return sessions.flatMap(session => {
     const blocks = session.plan.exercises.flatMap((block, index) =>
-      block.exercise_id === exercise ? [session.blocks[index]] : []);
+      block.exercise_id === exercise && (includeRoleBlocks || !block.role) ? [session.blocks[index]] : []);
     return blocks.length ? [{ session, blocks }] : [];
   });
 }
@@ -103,6 +103,7 @@ const better = (key: RecordKind, candidate: Entry, prior: Entry) =>
 export function exerciseRecords(sessions: Completed[]) {
   const records = new Map<string, Records>();
   for (const session of sessions) session.plan.exercises.forEach((block, index) => {
+    if (block.role) return;
     const sets = measured(session.blocks[index].sets);
     if (!sets.length) return;
     const best = records.get(block.exercise_id) ?? {};

@@ -1,5 +1,6 @@
 import type { Exercise, FigurePose, Session } from './types.js';
-import { metrics } from './types.js';
+import { blockRoleLabels, metrics } from './types.js';
+import { durationMinutes } from './insights.js';
 import { blockVolume, dayKey, recordLabels, sessionRecords } from './statistics.js';
 import type { Records } from './statistics.js';
 export const html = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -46,7 +47,9 @@ export function figure(exercise: Exercise | undefined, key: string) {
 }
 
 export function summary(session: Session, history: Session[], name: (id: string) => string) {
-  const duration = Math.max(0, Math.round(((session.finished ?? Date.now()) - session.started) / 60_000));
+  const duration = session.finished !== null && session.plan.exercises.some(block => block.role)
+    ? durationMinutes({ ...session, finished: session.finished })
+    : Math.max(0, Math.round(((session.finished ?? Date.now()) - session.started) / 60_000));
   const sets = session.blocks.flatMap(block => block.sets.filter(set => set.done));
   const tonnage = Number(session.blocks.reduce((total, block) => total + blockVolume(block), 0).toFixed(2));
   const best = sessionRecords(session, history);
@@ -71,7 +74,7 @@ export function summary(session: Session, history: Session[], name: (id: string)
       entry = block.log_fields.filter(field => log.cardio[field]).map(field =>
         `${metrics[field]}: ${ru(log.cardio[field] ?? '')}`).join(', ') || (log.done ? 'Готово' : '—');
     }
-    lines.push(`${label}: ${entry}${log.note ? ' · ' + log.note : ''}`);
+    lines.push(`${block.role ? blockRoleLabels[block.role] + ' — ' : ''}${label}: ${entry}${log.note ? ' · ' + log.note : ''}`);
   });
   const band = session.band?.values;
   if (band && Object.values(band).some(Boolean)) {

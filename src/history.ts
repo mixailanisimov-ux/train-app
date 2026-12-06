@@ -7,8 +7,8 @@ import type { Change, SessionStats } from './insights.js';
 import { html, list, muscles, ru } from './presentation.js';
 import { addDays, clockLabel, completed, weekStart } from './statistics.js';
 import type { Completed } from './statistics.js';
-import { metrics } from './types.js';
-import type { Exercise, Session } from './types.js';
+import { blockRoleLabels, metrics } from './types.js';
+import type { Exercise, Photo, Session } from './types.js';
 
 export interface Context {
   sessions: Session[];
@@ -186,15 +186,35 @@ export function setBars(block: { sets: number; target_weight: number | null }, l
   </div>`;
 }
 
+function reportPhotos(photos: Photo[], ctx: Context) {
+  return photos.length ? `<div class="photo-grid">${photos.map(photo => {
+    const url = ctx.photoUrl(photo.blob);
+    return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Фото"></a>`;
+  }).join('')}</div>` : '';
+}
+
+function roleBlocks(session: Completed, ctx: Context) {
+  const rows = session.plan.exercises.flatMap((block, i) => {
+    if (!block.role) return [];
+    const log = session.blocks[i];
+    const fields = [['duration_min', 'мин'], ['distance_km', 'км'], ['distance_m', 'м'], ['kcal', 'ккал']] as const;
+    const values = fields.flatMap(([field, unit]) => {
+      const value = log.cardio[field]?.trim();
+      return value ? [`${ru(value)} ${unit}`] : [];
+    });
+    return [`<div class="role-block"><strong>${blockRoleLabels[block.role]} · ${html(ctx.name(block.exercise_id))}</strong>
+      <p class="muted small">${values.length ? html(values.join(' · ')) : 'Нет данных'}</p>
+      ${log.note ? `<p class="note">${html(log.note)}</p>` : ''}${reportPhotos(log.photos, ctx)}</div>`];
+  });
+  return rows.length ? `<section class="r-section"><h2>Разминка и заминка</h2><div class="card">${rows.join('')}</div></section>` : '';
+}
+
 function exerciseCards(session: Completed, history: Completed[], ctx: Context, recordIds: Set<string>) {
   return session.plan.exercises.map((block, i) => {
+    if (block.role) return '';
     const log = session.blocks[i];
     const info = ctx.item(block.exercise_id);
     const prev = previousBlock(session, i, history);
-    const photos = log.photos.map(photo => {
-      const url = ctx.photoUrl(photo.blob);
-      return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Фото"></a>`;
-    }).join('');
     let body = '';
     if ('sets' in block) {
       const done = log.sets.filter(set => set.done);
@@ -217,7 +237,7 @@ function exerciseCards(session: Completed, history: Completed[], ctx: Context, r
     return `<article class="ex-card"><header><h3>${html(ctx.name(block.exercise_id))}</h3>
       ${recordIds.has(block.exercise_id) ? '<span class="pr">Рекорд</span>' : ''}</header>
       ${info ? `<p class="muted small">${html(info.muscles_primary.map(code => muscles[code] ?? code).join(' · '))}</p>` : ''}
-      ${body}${log.note ? `<p class="note">${html(log.note)}</p>` : ''}${photos ? `<div class="photo-grid">${photos}</div>` : ''}</article>`;
+      ${body}${log.note ? `<p class="note">${html(log.note)}</p>` : ''}${reportPhotos(log.photos, ctx)}</article>`;
   }).join('');
 }
 
@@ -226,17 +246,21 @@ export function reportPage(session: Completed, ctx: Context, extras: { records: 
   const st = sessionStats(session, ctx.item);
   const prev = previousOfKind(session, history);
   const prevStats = prev && sessionStats(prev, ctx.item);
+  const hasRoleBlocks = session.plan.exercises.some(block => block.role);
   const start = new Date(session.finished - st.minutes * 60_000);
   const hero: string[] = [];
   if (st.kind === 'strength') {
     hero.push(metric(`${fmt(st.tonnage)}<i>кг</i>`, 'тоннаж') + changeBadge(change(st.tonnage || null, prevStats?.tonnage || null), 'к прошлой'));
     hero.push(metric(String(st.sets), 'подходов'));
   } else {
-    if (st.distance) hero.push(metric(`${fmt(st.distance)}<i>км</i>`, 'дистанция') + changeBadge(change(st.distance, prevStats?.distance ?? null), 'к прошлой'));
+    if (st.distance) hero.push(metric(`${fmt(st.distance)}<i>км</i>`, 'дистанция') +
+      changeBadge(change(st.mainDistance, prevStats?.mainDistance ?? null), hasRoleBlocks ? 'основная часть' : 'к прошлой'));
     if (st.pace) hero.push(metric(clockLabel(st.pace), 'гребля /500 м') + changeBadge(change(st.pace, prevStats?.pace ?? null, true), 'к прошлой'));
     else if (st.speed) hero.push(metric(`${fmt(st.speed)}<i>км/ч</i>`, 'скорость'));
   }
   hero.push(metric(minutes(st.minutes).replace(/ (ч|мин)/g, '<i>$1</i>'), 'длительность'));
+  if (hasRoleBlocks && st.kind === 'strength' && st.distance !== null) hero.push(metric(`${fmt(st.distance)}<i>км</i>`, 'дистанция'));
+  if (hasRoleBlocks && st.kcal !== null) hero.push(metric(`${fmt(st.kcal)}<i>ккал</i>`, 'активные калории'));
   const levels = Object.fromEntries(Object.entries(st.muscles).map(([code, sets]) => [code, Math.min(1, sets / 6)]));
   const muscleRows = Object.entries(st.muscles).filter(([code]) => muscles[code]).sort((a, b) => b[1] - a[1]).slice(0, 6);
   return `<a class="return" href="#history">${icon('prev')} История</a>
@@ -254,7 +278,8 @@ export function reportPage(session: Completed, ctx: Context, extras: { records: 
       <ul class="muscle-sets">${muscleRows.map(([code, sets]) => `<li><span>${html(muscles[code])}</span><b>${fmt(sets)}</b>
         <meter min="0" max="6" value="${Math.min(sets, 6)}"></meter></li>`).join('')}</ul></div>
       <p class="muted small">Рабочие подходы: основная мышца — 1, вспомогательная — 0,5.</p></section>` : ''}
-    <section class="r-section"><h2>Упражнения</h2>${exerciseCards(session, history, ctx, extras.recordIds)}</section>
+    ${session.plan.exercises.some(block => !block.role) ? `<section class="r-section"><h2>Упражнения</h2>${exerciseCards(session, history, ctx, extras.recordIds)}</section>` : ''}
+    ${roleBlocks(session, ctx)}
     ${extras.records.length ? `<section class="r-section card new-records"><h2>Новые рекорды</h2>${list(extras.records)}</section>` : ''}
     ${session.note ? `<section class="r-section"><h2>Заметка</h2><p>${html(session.note)}</p></section>` : ''}
     ${extras.band}
