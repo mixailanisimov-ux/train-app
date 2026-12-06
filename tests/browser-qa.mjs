@@ -442,7 +442,8 @@ try {
     assert.equal(pageColors.nav, pageColors.page);
     const lead = page.locator('.lead');
     const cover = lead.locator('img');
-    assert.match(await cover.getAttribute('src'), /\/strength(?:-2|-squat|-deadlift|-cable-row)?\.jpg$/);
+    // Обложка зависит от типа ближайшей тренировки, а он меняется каждую неделю.
+    assert.match(await cover.getAttribute('src'), /\/covers\/(?:strength|cardio)[\w-]*\.jpg$/);
     assert.ok(await cover.evaluate(async image => {
       await image.decode();
       return image.naturalWidth > 0;
