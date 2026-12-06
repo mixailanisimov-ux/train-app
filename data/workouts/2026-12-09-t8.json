@@ -14,6 +14,7 @@
   "exercises": [
     {
       "exercise_id": "rower",
+      "role": "warmup",
       "duration_min": 5,
       "target": "Разминка: спокойный темп, 20–22 гребка в минуту",
       "log_fields": ["duration_min", "distance_m", "pace_500m", "stroke_rate_spm"],

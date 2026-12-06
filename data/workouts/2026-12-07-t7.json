@@ -64,6 +64,7 @@
     },
     {
       "exercise_id": "treadmill",
+      "role": "cooldown",
       "duration_min": 5,
       "target": "Заминка: ходьба 5–6 км/ч, пульс ниже 110",
       "log_fields": ["duration_min", "distance_km"],
