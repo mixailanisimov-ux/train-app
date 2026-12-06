@@ -26,7 +26,7 @@ export function parseMatrix(exerciseId: string, raw: string): Partial<Record<Met
 }
 
 function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, string>> {
-  const text = raw.toLowerCase().replace(/\r/g, '').replace(/(\d)\s*:\s*(\d)/g, '$1:$2');
+  const text = raw.toLowerCase().replace(/\r/g, '').replace(/(\d)[ \t]*:[ \t]*(\d)/g, '$1:$2');
   const capture = (pattern: string, content = text) => content.match(new RegExp(pattern, 'iu'))?.[1];
   const put = (entries: Partial<Record<Metric, string | undefined>>) =>
     Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
@@ -38,14 +38,17 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
     const distance = row && capture(distancePattern, row)?.replace(/ /g, '');
     const duration = row && (capture(clock, row) ??
       (new RegExp('^' + clock + '$').test(rows[index + 1] ?? '') ? rows[index + 1] : undefined));
-    const split = distance && Number(distance) > 0 && duration && seconds(duration) > 0
+    // Гребля дольше трёх часов или темп вне 1:10–4:00 на 500 м — ошибка распознавания.
+    const split = distance && Number(distance) > 0 && duration && seconds(duration) > 0 && seconds(duration) < 3 * 3600 &&
+      seconds(duration) * 500 / Number(distance) >= 70 && seconds(duration) * 500 / Number(distance) <= 240
       ? time(Math.round(seconds(duration) * 500 / Number(distance))) : undefined;
     return put({
       distance_m: distance, duration_min: duration || undefined, pace_500m: split,
       watts: capture(number + '\\s*(?:w|вт)(?![a-zа-я])') ??
         capture('^(\\d{2,4})\\s+\\d{1,2}\\s*[$s5z]?\\s*p\\s*m', rows[index + 1] ?? ''),
       stroke_rate_spm: capture('(\\d{1,2})\\s*(?:[$s5z]?\\s*p\\s*m|греб)'),
-      kcal: capture(number + '\\s*(?:kcal|cal|ккал|са[l!1i|]|ca[l!1i|])'),
+      // «Б4 cal» — это 64 с испорченной первой цифрой: число, приклеенное к букве, не берём.
+      kcal: capture('(?<![\\da-zа-я])' + number + '\\s*(?:kcal|cal|ккал|са[l!1i|]|ca[l!1i|])'),
     });
   }
   if (exerciseId === 'treadmill') {
@@ -257,7 +260,7 @@ const bandLimits: Partial<Record<BandMetric, [number, number]>> = {
 const hms = '(\\d{1,2}:\\d{2}:\\d{2})';
 
 export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>> {
-  const text = raw.replace(/\r/g, '').replace(/(\d)\s*:\s*(\d)/g, '$1:$2');
+  const text = raw.replace(/\r/g, '').replace(/(\d)[ \t]*:[ \t]*(\d)/g, '$1:$2');
   const lower = text.toLowerCase();
   const out: Partial<Record<BandMetric, string>> = {};
   // «01:21:04 939 ккал 140 BPM» — время, всего ккал и средний пульс в одной строке.
@@ -268,7 +271,8 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
     out.hr_avg = head[3];
     // Активные калории — крупное число перед этой строкой («810 ккал», OCR иногда пишет «81 0»).
     const before = lower.slice(0, head.index);
-    const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})\s*к/g)].at(-1);
+    // «ккал» после крупного числа OCR иногда пишет латиницей («KKan») или через «:».
+    const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})\s*[:.]?\s*[кk]/g)].at(-1);
     if (active) out.kcal_active = active[1].replace(/ /g, '');
   } else {
     const time = lower.match(new RegExp(hms));
@@ -281,7 +285,7 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
   const effect = lower.match(/эффект[^\n]*\n(?:[^\n]*\n)??\s*(\d[.,]\d)\s+(\d[.,]\d)/);
   if (effect) { out.te_aerobic = effect[1].replace(',', '.'); out.te_anaerobic = effect[2].replace(',', '.'); }
   // Строка над «Тренировочная нагрузка … Восстановление»: «136 TL 62 ч».
-  const load = lower.match(/(\d{1,3})\s*(?:tl|т\S?)?\.?\s+(\d{1,3})\s*(?:ч|\.)?\s*\n[^\n]*нагрузк/);
+  const load = lower.match(/(\d{1,3})\s*(?:tl|т\S?)?[+.,]*\s+(\d{1,3})\s*(?:ч|\.)?\s*\n[^\n]*нагрузк/);
   if (load) { out.load = load[1]; out.recovery_h = load[2]; }
   for (const [key, range] of Object.entries(bandLimits) as [BandMetric, [number, number]][]) {
     const value = out[key];
@@ -290,6 +294,8 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
     if (!Number.isFinite(n) || n < range[0] || n > range[1]) delete out[key];
   }
   if (out.hr_avg && out.hr_max && Number(out.hr_max) < Number(out.hr_avg)) delete out.hr_max;
+  // «1183ккал» иногда теряет последнюю цифру: всего калорий не может быть меньше активных.
+  if (out.kcal_total && out.kcal_active && Number(out.kcal_total) < Number(out.kcal_active)) delete out.kcal_total;
   return out;
 }
 
@@ -299,7 +305,7 @@ export function parseZones(raw: string, duration?: string): Partial<Record<BandM
   const total = duration ? seconds3(duration) : Infinity;
   const times = [...raw.matchAll(/(\d{2})\D?(\d{2})\D(\d{2})/g)]
     .map(m => `${m[1]}:${m[2]}:${m[3]}`)
-    .filter(t => { const s = seconds3(t); return Number(t.slice(3, 5)) < 60 && Number(t.slice(6)) < 60 && s > 0 && s < total; });
+    .filter(t => { const s = seconds3(t); return Number(t.slice(3, 5)) < 60 && Number(t.slice(6)) < 60 && s < total; });
   if (times.length < 5) return {};
   const zones = times.slice(-5);
   const sum = zones.reduce((acc, t) => acc + seconds3(t), 0);
@@ -308,13 +314,30 @@ export function parseZones(raw: string, duration?: string): Partial<Record<BandM
   return Object.fromEntries(keys.map((key, i) => [key, zones[i]]));
 }
 
+const MI_WIDTHS = [1800, 1450, 1300];
+// Для каждого поля — самое частое значение среди проходов; при равенстве — из более раннего прохода.
+export function votePasses(passes: Partial<Record<BandMetric, string>>[]): Partial<Record<BandMetric, string>> {
+  const out: Partial<Record<BandMetric, string>> = {};
+  const keys = new Set(passes.flatMap(pass => Object.keys(pass) as BandMetric[]));
+  for (const key of keys) {
+    const counts = new Map<string, number>();
+    for (const pass of passes) if (pass[key] !== undefined) counts.set(pass[key]!, (counts.get(pass[key]!) ?? 0) + 1);
+    out[key] = [...counts.entries()].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
+  }
+  if (out.kcal_total && out.kcal_active && Number(out.kcal_total) < Number(out.kcal_active)) delete out.kcal_total;
+  if (out.hr_avg && out.hr_max && Number(out.hr_max) < Number(out.hr_avg)) delete out.hr_max;
+  return out;
+}
+
 // Бинаризация под тёмную или светлую тему: текст — чёрный, фон — белый.
-async function binarize(blob: Blob, crop: { x: number } | null, maxScale: number, mode: 'main' | 'dim'): Promise<Blob> {
+async function binarize(blob: Blob, crop: { x: number } | null, maxScale: number, mode: 'main' | 'dim', width = 1800): Promise<Blob> {
   const image = await createImageBitmap(blob);
   try {
     const sx = crop ? Math.round(image.width * crop.x) : 0;
     const sw = image.width - sx;
-    const scale = Math.min(maxScale, 1800 / sw, 16000 / image.height);
+    // Крупные цифры при сильном увеличении расплываются: «131» читается как «151».
+    // Для основного прохода держим ширину около 1100 px, мелкий правый столбец увеличиваем сильнее.
+    const scale = Math.min(maxScale, width / sw, 16000 / image.height);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(sw * scale);
     canvas.height = Math.round(image.height * scale);
@@ -353,7 +376,13 @@ export async function recognizeMiFitness(blob: Blob) {
     workerPath: root + 'worker.min.js', corePath: root, langPath: root, workerBlobURL: false,
   });
   try {
-    const main = parseMiFitness((await worker.recognize(await binarize(blob, null, 3, 'main'))).data.text);
+    // Цифры этого шрифта Tesseract путает (3 ↔ 5), и ошибка зависит от масштаба.
+    // Читаем экран в трёх масштабах и берём для каждого поля значение, которое встретилось чаще.
+    const passes: Partial<Record<BandMetric, string>>[] = [];
+    for (const width of (window as unknown as { __miWidths?: number[] }).__miWidths ?? MI_WIDTHS) {
+      passes.push(parseMiFitness((await worker.recognize(await binarize(blob, null, 3, 'main', width))).data.text));
+    }
+    const main = votePasses(passes);
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     const zones = parseZones((await worker.recognize(await binarize(blob, { x: 0.785 }, 5, 'dim'))).data.text, main.duration);
     return { ...main, ...zones };
