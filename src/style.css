@@ -587,3 +587,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 system-ui,s
 @media (max-width: 390px) {
   .shell:has(.catalogue-page, .catalogue-detail) nav a { font-size: 11px; letter-spacing: 0; }
 }
+
+/* Секундомер удержания (планка) */
+.set-list.timed .set-row, .set-list.timed .set-columns { grid-template-columns: 49px minmax(0,1fr) minmax(0,1fr) 44px 48px; }
+.set-row .hold-start { place-self: center; padding: 0; }
+.set-row .hold-start:disabled { visibility: hidden; }
+.hold-start { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--raised); color: var(--ink); font-size: 16px; }
+#timer.reached strong { color: var(--accent-ink); }

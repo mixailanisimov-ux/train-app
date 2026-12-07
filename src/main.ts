@@ -19,6 +19,11 @@ const app = document.querySelector<HTMLElement>('#app')!;
 const state = document.querySelector<HTMLElement>('#save-state')!;
 const toast = document.querySelector<HTMLElement>('#toast')!;
 const timer = document.querySelector<HTMLElement>('#timer')!;
+// Упражнения на удержание: в поле «Повторы» пишутся секунды, у подхода есть секундомер.
+const timedExercises = new Set(['plank', 'reverse_plank']);
+const HOLD_LEAD_MS = 5000;
+// Идущее удержание держим только в памяти: после перезагрузки страницы его проще начать заново.
+let hold: { session: string; block: number; set: number; start: number; target: number; signalled: boolean } | null = null;
 const links = [['home','plan','План'],['history','history','История'],['progress','progress','Прогресс'],
   ['exercises','exercises','Упражнения'],['settings','settings','Настройки']] as const;
 document.querySelector('nav')!.innerHTML = links.map(([page, glyph, label]) =>
@@ -206,15 +211,16 @@ function workout(session: Session) {
         ${previous.length ? `<p class="last">В прошлый раз · ${html(previous.join(', '))}</p>` : ''}</div>
         <div class="block-overview">${exerciseMedia(info, 'block-' + i)}
         <div class="block-info">${'sets' in block
-          ? `<div class="exercise-target"><strong>${block.sets} ${block.sets % 10 === 1 && block.sets % 100 !== 11 ? 'подход' : [2,3,4].includes(block.sets % 10) && ![12,13,14].includes(block.sets % 100) ? 'подхода' : 'подходов'} · ${html(block.reps)} повт.</strong>
+          ? `<div class="exercise-target"><strong>${block.sets} ${block.sets % 10 === 1 && block.sets % 100 !== 11 ? 'подход' : [2,3,4].includes(block.sets % 10) && ![12,13,14].includes(block.sets % 100) ? 'подхода' : 'подходов'} · ${html(block.reps)} ${timedExercises.has(block.exercise_id) ? 'с' : 'повт.'}</strong>
           <span>${html(block.weight_note ?? (block.target_weight === null ? 'Собственный вес' : ru(block.target_weight) + ' кг'))} · отдых ${block.rest_sec} с</span></div>`
           : `<p><strong>${block.duration_min} мин</strong> · ${html(block.target)}</p>`}
         ${boost ? `<p class="progression">Можно +${ru(boost)} кг</p>` : ''}
         ${cueList.length || info ? `<details><summary>Техника и мышцы</summary>${list(cueList)}${info?.illustration ? figure(info, 'technique-' + i) : ''}${info ? BodyMap(planMuscles([info]), 'detail-map') : ''}</details>` : ''}
         ${block.alternative ? `<p class="muted">Замена · ${html(name(block.alternative.exercise_id))} · ${html(block.alternative.note)}</p>` : ''}
         </div></div>
-        ${'sets' in block ? `<div class="set-list"><div class="set-columns" aria-hidden="true"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span></span></div>${log.sets.map((set,j) => `<div class="set-row"><span class="set-label">${j+1}</span>
-          ${field('Вес, кг', 'weight', set.weight, String(j), 'decimal')}${field('Повторы', 'reps', set.reps, String(j), 'numeric')}
+        ${'sets' in block ? `<div class="set-list${timedExercises.has(block.exercise_id) ? ' timed' : ''}"><div class="set-columns" aria-hidden="true"><span>Подход</span><span>Вес, кг</span><span>${timedExercises.has(block.exercise_id) ? 'Секунды' : 'Повторы'}</span>${timedExercises.has(block.exercise_id) ? '<span></span>' : ''}<span></span></div>${log.sets.map((set,j) => `<div class="set-row"><span class="set-label">${j+1}</span>
+          ${field('Вес, кг', 'weight', set.weight, String(j), 'decimal')}${field(timedExercises.has(block.exercise_id) ? 'Секунды' : 'Повторы', 'reps', set.reps, String(j), 'numeric')}
+          ${timedExercises.has(block.exercise_id) ? `<button type="button" class="hold-start" data-action="hold-start" data-id="${j}" aria-label="Секундомер для подхода ${j+1}"${set.done ? ' disabled' : ''}>▶</button>` : ''}
           <button type="button" class="check" data-action="set" data-id="${j}" aria-label="Подход ${j+1} выполнен" aria-pressed="${set.done}"><span class="set-mark">${icon('check')}</span></button></div>`).join('')}</div>`
           : `<div class="cardio-fields">${block.log_fields.map(key => field(metrics[key] + (log.detected.includes(key) ? ' · проверь' : ''),
             'cardio', log.cardio[key] ?? '', key, ['pace_500m', 'duration_min'].includes(key) ? 'text' : 'decimal')).join('')}</div>
@@ -351,6 +357,32 @@ async function wakeLock() {
   }
 }
 function updateTimer() {
+  if (hold && active?.id === hold.session) {
+    const elapsed = Date.now() - hold.start;
+    if (timer.dataset.mode !== 'hold' || !timer.querySelector('strong')) {
+      timer.innerHTML = `<div><span></span><strong></strong></div><div class="actions">${button('hold-stop', 'Стоп', 'primary')}${button('hold-cancel', 'Отмена', 'quiet')}</div>`;
+      timer.dataset.mode = 'hold';
+      timer.hidden = false;
+    }
+    const label = timer.querySelector('span')!;
+    const value = timer.querySelector('strong')!;
+    if (elapsed < 0) {
+      label.textContent = 'Приготовься';
+      value.textContent = String(Math.ceil(-elapsed / 1000));
+    } else {
+      const seconds = Math.floor(elapsed / 1000);
+      if (!hold.signalled && seconds === 0) navigator.vibrate?.(80);
+      if (!hold.signalled && hold.target > 0 && seconds >= hold.target) {
+        hold.signalled = true;
+        navigator.vibrate?.([200, 100, 200]);
+      }
+      label.textContent = `Подход ${hold.set + 1}${hold.target ? ' · цель ' + hold.target + ' с' : ''}`;
+      value.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      timer.classList.toggle('reached', hold.target > 0 && seconds >= hold.target);
+    }
+    return;
+  }
+  if (timer.dataset.mode === 'hold') { timer.dataset.mode = ''; timer.classList.remove('reached'); timer.innerHTML = ''; }
   if (!active?.restUntil) { timer.hidden = true; return; }
   const left = Math.ceil((active.restUntil - Date.now()) / 1000);
   if (left <= 0) {
@@ -576,6 +608,29 @@ async function doAction(event: MouseEvent) {
     target.textContent = log.done ? 'Выполнено' : 'Готово';
     void persist(active);
     updateProgress();
+  } else if (action === 'hold-start' && active && log) {
+    const block = active.plan.exercises[blockIndex];
+    const index = Number(id);
+    if (!('sets' in block) || !log.sets[index] || log.sets[index].done) return;
+    active.restUntil = null;
+    const target = Number(log.sets[index].reps) || Number(block.reps.match(/\d+/)?.[0]) || 0;
+    hold = { session: active.id, block: blockIndex, set: index, start: Date.now() + HOLD_LEAD_MS, target, signalled: false };
+    void wakeLock();
+    updateTimer();
+  } else if ((action === 'hold-stop' || action === 'hold-cancel') && active && hold?.session === active.id) {
+    const done = hold;
+    hold = null;
+    const seconds = Math.floor((Date.now() - done.start) / 1000);
+    if (action === 'hold-stop' && seconds > 0) {
+      const set = active.blocks[done.block].sets[done.set];
+      const block = active.plan.exercises[done.block];
+      set.reps = String(seconds);
+      set.done = true;
+      if ('rest_sec' in block && block.rest_sec > 0) active.restUntil = Date.now() + block.rest_sec * 1000;
+      void persist(active);
+      render();
+    }
+    updateTimer();
   } else if ((action === 'extend' || action === 'skip') && active) {
     active.restUntil = action === 'extend' && active.restUntil ? active.restUntil + 30_000 : null;
     void persist(active);
