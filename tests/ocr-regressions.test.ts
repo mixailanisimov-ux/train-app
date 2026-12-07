@@ -41,6 +41,10 @@ describe('Mi Fitness «Произвольная активность»', () => {
     // «1183ккал» потеряло цифру — меньше активных, поэтому поле пустое.
     expect(out.kcal_total).toBeUndefined();
   });
+  test('active kcal with a stray letter from the icon next to it', () => {
+    const text = 'Произвольная\nактивность\n07.12.2026, 13:57\nMi Fitness\n843 ы\nккал\n01:28:05 985 ккал 1368prM\nВремя Всего ккал С) Средн. пульс';
+    expect(parseMiFitness(text)).toMatchObject({ kcal_active: '843', kcal_total: '985', duration: '01:28:05' });
+  });
   test('zone with zero time still counts', () => {
     expect(parseZones(miZones, '01:49:08')).toEqual({ zone_light: '00:03:54', zone_fatburn: '01:06:09',
       zone_aerobic: '00:35:32', zone_anaerobic: '00:03:18', zone_vo2max: '00:00:00' });

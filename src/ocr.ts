@@ -271,8 +271,9 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
     out.hr_avg = head[3];
     // Активные калории — крупное число перед этой строкой («810 ккал», OCR иногда пишет «81 0»).
     const before = lower.slice(0, head.index);
-    // «ккал» после крупного числа OCR иногда пишет латиницей («KKan») или через «:».
-    const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})\s*[:.]?\s*[кk]/g)].at(-1);
+    // «ккал» после крупного числа OCR иногда пишет латиницей («KKan»), а между ними
+    // попадает мусор от значка рядом: «1012 :», «843 ы», «843 ь».
+    const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})[ \t]*[^\d\sкk]{0,2}\s*[кk]/g)].at(-1);
     if (active) out.kcal_active = active[1].replace(/ /g, '');
   } else {
     const time = lower.match(new RegExp(hms));
