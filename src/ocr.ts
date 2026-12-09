@@ -32,7 +32,8 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
     Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
   if (exerciseId === 'rower') {
     const rows = text.split('\n').map(line => line.trim()).filter(Boolean);
-    const distancePattern = '(\\d[\\d ]*)[ \t]*[mм](?![a-zа-я/])';
+    // «1181m» OCR иногда читает как «1181г» или «1181rn».
+    const distancePattern = '(\\d[\\d ]*)[ \t]*(?:[mмг]|rn)(?![a-zа-я/])';
     const index = rows.findIndex(line => capture(distancePattern, line) !== undefined);
     const row = rows[index];
     const distance = row && capture(distancePattern, row)?.replace(/ /g, '');
@@ -53,10 +54,12 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
   }
   if (exerciseId === 'treadmill') {
     // Итоговый экран Matrix: в одной строке идут время, км, км/ч, % и ккал. OCR часто добавляет мусор в начало строки.
-    const row = new RegExp(`${clock}\\s+${number}\\s+${number}(?:\\s+${number})?(?:\\s+(\\d{2,4}))?`);
+    // Новый экран («Результаты»): «5.03 Г 0.45 5.4 0.9 23» — точка вместо двоеточия и мусор после времени.
+    const rowClock = '(\\d{1,3}[:.\\-][0-5]\\d(?::[0-5]\\d)?)';
+    const row = new RegExp(`${rowClock}\\s+(?:[^\\d\\s]{1,2}\\s+)?${number}\\s+${number}(?:\\s+${number})?(?:\\s+(\\d{2,4}))?`);
     const columns = text.split('\n').map(line => line.match(row)).find(Boolean);
     return put({
-      duration_min: columns?.[1] ?? capture(clock + '\\s*(?:мин|minutes)') ?? capture(clock),
+      duration_min: columns?.[1]?.replace(/[.-]/, ':') ?? capture(clock + '\\s*(?:мин|minutes)') ?? capture(clock),
       distance_km: decimal(columns?.[2] ?? capture(number + '\\s*(?:км|km)(?!\\s*/)')),
       avg_speed_kmh: decimal(columns?.[3] ?? capture(number + '\\s*(?:км|km)\\s*/\\s*(?:ч|h)')),
       avg_incline_pct: decimal(columns?.[4] ?? capture(number + '\\s*%')),
@@ -95,6 +98,31 @@ function loadOcr(root: string) {
 }
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
+// Чёрный текст на белом из пикселей ярче порога: подписи и отражения тусклее цифр и пропадают.
+async function brightText(blob: Blob, threshold = 185, zoom = 2): Promise<Blob> {
+  const image = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(zoom, 3200 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return blob;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const v = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] > threshold ? 0 : 255;
+      px[i] = px[i + 1] = px[i + 2] = v;
+    }
+    context.putImageData(frame, 0, 0);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('canvas')), 'image/png'));
+  } finally {
+    image.close();
+  }
+}
+
 async function enhance(blob: Blob, region: [number, number] = [0, 1], zoom = 2,
   columns: [number, number] = [0, 1], border = 0): Promise<Blob> {
   const image = await createImageBitmap(blob);
@@ -195,6 +223,9 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
         if (Object.keys(result).length === 5) return result;
       }
       await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+      // Экран «Результаты»: белые цифры на тёмном стекле с отражениями. Оставляем только самый яркий текст.
+      const bright = parseMatrix(exerciseId, (await worker.recognize(await brightText(blob))).data.text);
+      if (Object.keys(bright).length >= 4) return bright;
     }
     const want = expected[exerciseId] ?? 5;
     const passes: Partial<Record<Metric, string>>[] = [];
@@ -286,8 +317,9 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
   const effect = lower.match(/эффект[^\n]*\n(?:[^\n]*\n)??\s*(\d[.,]\d)\s+(\d[.,]\d)/);
   if (effect) { out.te_aerobic = effect[1].replace(',', '.'); out.te_anaerobic = effect[2].replace(',', '.'); }
   // Строка над «Тренировочная нагрузка … Восстановление»: «136 TL 62 ч».
-  const load = lower.match(/(\d{1,3})\s*(?:tl|т\S?)?[+.,]*\s+(\d{1,3})\s*(?:ч|\.)?\s*\n[^\n]*нагрузк/);
-  if (load) { out.load = load[1]; out.recovery_h = load[2]; }
+  // «131 TL» бывает разорвано пробелом («1 31 tl»), а «ч» читается как «y».
+  const load = lower.match(/(\d(?: ?\d){0,2})\s*(?:tl|т\S?)?[+.,]*\s+(\d{1,3})\s*(?:ч|y|у|\.)?\s*\n[^\n]*нагрузк/);
+  if (load) { out.load = load[1].replace(/ /g, ''); out.recovery_h = load[2]; }
   for (const [key, range] of Object.entries(bandLimits) as [BandMetric, [number, number]][]) {
     const value = out[key];
     if (value === undefined) continue;
