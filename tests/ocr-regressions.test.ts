@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseMatrix, parseMiFitness, parseZones, votePasses } from '../src/ocr';
+import { pulseCandidates, preferThrees, checkRowerDistance, parseMatrix, parseMiFitness, parseZones, votePasses } from '../src/ocr';
 
 // Распознанный текст реальных экранов 5 декабря (имя убрано).
 const rowerLcd = '| a\n|\n01:58\nи | |\n. И Pause\n\\ 1104m 05:10\n: 190 27pm\n128 Б4 cal\n';
@@ -52,6 +52,18 @@ describe('Mi Fitness «Произвольная активность»', () => {
     expect(parseMiFitness('Аэробный Анаэробный\n1 31 TL 32 y\nТренировочная нагрузка Большой Восстановление')).toMatchObject({ load: '131', recovery_h: '32' });
     expect(parseMiFitness('Аэробный Анаэробный\n124+. 23.\nТренировочная нагрузка Большой Восстановление')).toMatchObject({ load: '124', recovery_h: '23' });
   });
+  test('pulse from header and pulse block, zone time with a space inside', () => {
+    expect(pulseCandidates('885 :\nккал\n01:30:24 1029 ккал 158вРМ\nВремя Всего ккал\n© Пульс, ВРМ\n138 172\nBPM Макс. пульс')).toEqual(['158', '138']);
+    expect(parseZones('01:30:24\n00:06:38\n00:35:18\n00:20:22\n00:2 7:34\n00:00:09\n', '01:30:24')).toEqual({ zone_light: '00:06:38', zone_fatburn: '00:35:18', zone_aerobic: '00:20:22', zone_anaerobic: '00:27:34', zone_vo2max: '00:00:09' });
+  });
+  test('3 misread as 5: the variant with 3 wins', () => {
+    expect(preferThrees(['158', '158', '158', '138', '138'])).toEqual(['138', '138']);
+    expect(preferThrees(['136', '156', '156'])).toEqual(['136']);
+    expect(preferThrees(['140', '145'])).toEqual(['140', '145']);
+  });
+  test('active kcal without «ккал» right after «Mi Fitness»', () => {
+    expect(parseMiFitness('02.12.2026, 12:44\nMi Fitness\n729 „.. ®\n01:11:42 851 ккал 158 вРМ\nВремя Всего ккал')).toMatchObject({ kcal_active: '729', kcal_total: '851' });
+  });
   test('zone with zero time still counts', () => {
     expect(parseZones(miZones, '01:49:08')).toEqual({ zone_light: '00:03:54', zone_fatburn: '01:06:09',
       zone_aerobic: '00:35:32', zone_anaerobic: '00:03:18', zone_vo2max: '00:00:00' });
@@ -60,6 +72,15 @@ describe('Mi Fitness «Произвольная активность»', () => {
     expect(votePasses([{ hr_avg: '151', kcal_total: '939' }, { hr_avg: '131', kcal_total: '959' }, { hr_avg: '131', kcal_total: '939' }]))
       .toEqual({ hr_avg: '131', kcal_total: '939' });
     expect(votePasses([{ hr_avg: '140' }, { hr_avg: '145' }])).toEqual({ hr_avg: '140' });
+  });
+});
+
+describe('Rower distance checked against calories', () => {
+  test('misread 2206 m with 149 kcal in 10:10 is dropped, real ones pass', () => {
+    expect(checkRowerDistance({ distance_m: '2206', duration_min: '10:10', pace_500m: '2:18', kcal: '149' })).toEqual({ duration_min: '10:10', kcal: '149' });
+    expect(checkRowerDistance({ distance_m: '2206', duration_min: '10:10', kcal: '149' }, [{ distance_m: '2386' }])).toMatchObject({ distance_m: '2386', pace_500m: '2:08' });
+    for (const [d, t, k] of [[2386, '10:10', 149], [2316, '10:10', 141], [1104, '05:10', 64], [1181, '05:10', 73], [2149, '10:10', 126]] as const)
+      expect(checkRowerDistance({ distance_m: String(d), duration_min: t, kcal: String(k) }).distance_m).toBe(String(d));
   });
 });
 

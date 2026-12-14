@@ -21,6 +21,28 @@ function plausible(result: Partial<Record<Metric, string>>) {
   return result;
 }
 
+// Калории гребного тренажёра Matrix считаются из работы: на метр уходит тем больше, чем быстрее темп.
+// По прошлым экранам: 2:22 → 0,0586 ккал/м, 2:07 → 0,0624. Если дистанция с этим не сходится
+// больше чем на 8%, её цифры распознаны неверно (2386 → 2206): берём согласованную из другого прохода или оставляем пустой.
+export function rowerKcalFits(distance: number, durationSec: number, kcal: number) {
+  const pace = durationSec * 500 / distance;
+  const perMeter = 0.0586 + (142 - pace) * 0.00025;
+  return Math.abs(distance * perMeter - kcal) / kcal <= 0.08;
+}
+export function checkRowerDistance(result: Partial<Record<Metric, string>>, passes: Partial<Record<Metric, string>>[] = []) {
+  const kcal = Number(result.kcal), duration = result.duration_min ? seconds(result.duration_min) : 0;
+  if (!kcal || !duration || !result.distance_m) return result;
+  if (rowerKcalFits(Number(result.distance_m), duration, kcal)) return result;
+  const other = passes.map(pass => pass.distance_m).find(d => d && rowerKcalFits(Number(d), duration, kcal));
+  const out = { ...result };
+  delete out.distance_m; delete out.pace_500m;
+  if (other) {
+    out.distance_m = other;
+    out.pace_500m = time(Math.round(duration * 500 / Number(other)));
+  }
+  return out;
+}
+
 export function parseMatrix(exerciseId: string, raw: string): Partial<Record<Metric, string>> {
   return plausible(parseRaw(exerciseId, raw));
 }
@@ -258,6 +280,7 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
       }
     }
     if (exerciseId === 'rower' && base.pace_500m) Object.assign(merged, await rowerMetrics(worker, blob));
+    if (exerciseId === 'rower') return checkRowerDistance(merged, passes);
     return merged;
   } finally {
     await worker.terminate();
@@ -305,7 +328,10 @@ export function parseMiFitness(raw: string): Partial<Record<BandMetric, string>>
     // «ккал» после крупного числа OCR иногда пишет латиницей («KKan»), а между ними
     // попадает мусор от значка рядом: «1012 :», «843 ы», «843 ь».
     const active = [...before.matchAll(/(\d[\d ]{0,4}\d|\d{2,4})[ \t]*[^\d\sкk]{0,2}\s*[кk]/g)].at(-1);
+    // Бывает, что «ккал» не распознаётся вовсе («729 „.. ®»): берём число в начале строки сразу после «Mi Fitness».
+    const fallback = before.match(/mi\s*fitness\s*\n\s*(\d{2,4})(?!\d)/);
     if (active) out.kcal_active = active[1].replace(/ /g, '');
+    else if (fallback) out.kcal_active = fallback[1];
   } else {
     const time = lower.match(new RegExp(hms));
     if (time) out.duration = time[1];
@@ -336,7 +362,9 @@ const seconds3 = (value: string) => value.split(':').reduce((sum, unit) => sum *
 // Время в пульсовых зонах — пять значений чч:мм:сс у правого края. Ось графика (тоже время) отсекаем по сумме.
 export function parseZones(raw: string, duration?: string): Partial<Record<BandMetric, string>> {
   const total = duration ? seconds3(duration) : Infinity;
-  const times = [...raw.matchAll(/(\d{2})\D?(\d{2})\D(\d{2})/g)]
+  // «00:2 7:34» — пробел внутри времени.
+  const text = raw.replace(/(\d{2}:\d) (\d:\d{2})/g, '$1$2').replace(/(\d{2}:\d{2}:\d) (\d)(?!\d)/g, '$1$2');
+  const times = [...text.matchAll(/(\d{2})\D?(\d{2})\D(\d{2})/g)]
     .map(m => `${m[1]}:${m[2]}:${m[3]}`)
     .filter(t => { const s = seconds3(t); return Number(t.slice(3, 5)) < 60 && Number(t.slice(6)) < 60 && s < total; });
   if (times.length < 5) return {};
@@ -348,6 +376,29 @@ export function parseZones(raw: string, duration?: string): Partial<Record<BandM
 }
 
 const MI_WIDTHS = [1800, 1450, 1300];
+export function pulseCandidates(raw: string): string[] {
+  const lower = raw.toLowerCase();
+  const out: string[] = [];
+  const head = lower.match(new RegExp(hms + '\\s+(\\d{2,4})\\s*к\\S*\\s+(\\d{2,3})'));
+  if (head) out.push(head[3]);
+  const pulse = lower.match(/пульс,?\s*[bв][pр][mм]\s*\n+\s*(\d{2,3})\s+(\d{2,3})/);
+  if (pulse) out.push(pulse[1]);
+  return out.filter(v => Number(v) >= 40 && Number(v) <= 230);
+}
+// Tesseract в этом шрифте читает 3 как 5, обратная ошибка не встречалась (138 → 158, 1183 → 1185).
+// Если среди прочтений есть пара, отличающаяся только 5 ↔ 3, верим варианту с тройкой.
+export function preferThrees(values: string[]) {
+  const set = new Set(values);
+  const misread = (v: string) => [...v].some((ch, i) => ch === '5' && set.has(v.slice(0, i) + '3' + v.slice(i + 1)));
+  const kept = values.filter(v => !misread(v));
+  return kept.length ? kept : values;
+}
+function majority(values: string[]) {
+  values = preferThrees(values);
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts.entries()].reduce<[string, number] | null>((best, e) => !best || e[1] > best[1] ? e : best, null)?.[0];
+}
 // Для каждого поля — самое частое значение среди проходов; при равенстве — из более раннего прохода.
 export function votePasses(passes: Partial<Record<BandMetric, string>>[]): Partial<Record<BandMetric, string>> {
   const out: Partial<Record<BandMetric, string>> = {};
@@ -412,10 +463,17 @@ export async function recognizeMiFitness(blob: Blob) {
     // Цифры этого шрифта Tesseract путает (3 ↔ 5), и ошибка зависит от масштаба.
     // Читаем экран в трёх масштабах и берём для каждого поля значение, которое встретилось чаще.
     const passes: Partial<Record<BandMetric, string>>[] = [];
+    const pulses: string[] = [];
     for (const width of (window as unknown as { __miWidths?: number[] }).__miWidths ?? MI_WIDTHS) {
-      passes.push(parseMiFitness((await worker.recognize(await binarize(blob, null, 3, 'main', width))).data.text));
+      const text = (await worker.recognize(await binarize(blob, null, 3, 'main', width))).data.text;
+      passes.push(parseMiFitness(text));
+      pulses.push(...pulseCandidates(text));
     }
     const main = votePasses(passes);
+    // Средний пульс есть и в шапке, и в блоке «Пульс»; 3 и 5 путаются то там, то там.
+    // Голосуем по всем шести прочтениям.
+    const hr = majority(pulses);
+    if (hr) main.hr_avg = hr;
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     const zones = parseZones((await worker.recognize(await binarize(blob, { x: 0.785 }, 5, 'dim'))).data.text, main.duration);
     return { ...main, ...zones };
