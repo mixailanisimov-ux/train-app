@@ -23,6 +23,9 @@ KKan
 const miZones = '210\n\n150\n\n90\n\n30\n\n01:49:08\n\n00:03:54\n\n01:06:09\n\n00:35:32\n\n00:03:18\n\n00:00:00\n';
 
 describe('Matrix rower console (small LCD)', () => {
+  test('distance without «m»: «1202 05:09»', () => {
+    expect(parseMatrix('rower', '| 01:51\n1202 05:09\n| 2224 30spm |\n- | 149 75 cal')).toMatchObject({ distance_m: '1202', duration_min: '05:09', pace_500m: '2:09', stroke_rate_spm: '30', kcal: '75' });
+  });
   test('«m» after the distance read as «г»', () => {
     expect(parseMatrix('rower', '|| Pause\nE 1181г 05:10\n| 210 Берг |\n132 73 са! |')).toMatchObject({ distance_m: '1181', duration_min: '05:10', pace_500m: '2:11', kcal: '73' });
   });

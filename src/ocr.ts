@@ -61,9 +61,12 @@ function parseRaw(exerciseId: string, raw: string): Partial<Record<Metric, strin
     const rows = text.split('\n').map(line => line.trim()).filter(Boolean);
     // «1181m» OCR иногда читает как «1181г» или «1181rn».
     const distancePattern = '(\\d[\\d ]*)[ \t]*(?:[mмг]|rn)(?![a-zа-я/])';
-    const index = rows.findIndex(line => capture(distancePattern, line) !== undefined);
+    let index = rows.findIndex(line => capture(distancePattern, line) !== undefined);
+    // Буква «m» потерялась: «1202 05:09» — строка дистанции и времени узнаётся по форме.
+    const bare = /^\W{0,3}(\d{3,5})\s+\d{1,2}:\d{2}\b/;
+    if (index < 0) index = rows.findIndex(line => bare.test(line));
     const row = rows[index];
-    const distance = row && capture(distancePattern, row)?.replace(/ /g, '');
+    const distance = row && (capture(distancePattern, row) ?? row.match(bare)?.[1])?.replace(/ /g, '');
     const duration = row && (capture(clock, row) ??
       (new RegExp('^' + clock + '$').test(rows[index + 1] ?? '') ? rows[index + 1] : undefined));
     // Гребля дольше трёх часов или темп вне 1:10–4:00 на 500 м — ошибка распознавания.
@@ -125,6 +128,87 @@ function loadOcr(root: string) {
 }
 
 // Экраны тренажёров снимают с бликами: увеличиваем фото и растягиваем контраст, так Tesseract читает цифры заметно надёжнее.
+function voteMetrics(passes: Partial<Record<Metric, string>>[]) {
+  const out: Partial<Record<Metric, string>> = {};
+  for (const key of new Set(passes.flatMap(pass => Object.keys(pass) as Metric[]))) {
+    const counts = new Map<string, number>();
+    for (const pass of passes) if (pass[key]) counts.set(pass[key]!, (counts.get(pass[key]!) ?? 0) + 1);
+    out[key] = [...counts.entries()].reduce((best, e) => e[1] > best[1] ? e : best)[0];
+  }
+  return out;
+}
+
+// Находит самый крупный светлый прямоугольник (ЖК-экран) и бинаризует его адаптивным порогом:
+// пиксель чёрный, если темнее среднего по окну на 10 единиц. window — доля ширины экрана (1/window).
+async function lcdText(blob: Blob, window: number): Promise<Blob | null> {
+  const image = await createImageBitmap(blob);
+  try {
+    const step = 8;
+    const sw = Math.ceil(image.width / step), sh = Math.ceil(image.height / step);
+    const small = document.createElement('canvas');
+    small.width = sw; small.height = sh;
+    const sc = small.getContext('2d', { willReadFrequently: true });
+    if (!sc) return null;
+    sc.drawImage(image, 0, 0, sw, sh);
+    const sp = sc.getImageData(0, 0, sw, sh).data;
+    const bright = new Uint8Array(sw * sh);
+    for (let i = 0; i < sw * sh; i++) bright[i] = 0.299 * sp[i * 4] + 0.587 * sp[i * 4 + 1] + 0.114 * sp[i * 4 + 2] > 140 ? 1 : 0;
+    // Закрываем цифры внутри экрана: расширение на 3 клетки.
+    const grown = new Uint8Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (bright[y * sw + x])
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < sh && xx >= 0 && xx < sw) grown[yy * sw + xx] = 1;
+      }
+    const seen = new Int32Array(sw * sh).fill(-1);
+    let best = { area: 0, x0: 0, y0: 0, x1: 0, y1: 0 };
+    for (let start = 0; start < sw * sh; start++) {
+      if (!grown[start] || seen[start] >= 0) continue;
+      const stack = [start]; seen[start] = start;
+      let area = 0, x0 = sw, y0 = sh, x1 = 0, y1 = 0;
+      while (stack.length) {
+        const i = stack.pop()!; const x = i % sw, y = (i - x) / sw;
+        area++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (const j of [i - 1, i + 1, i - sw, i + sw]) {
+          if (j < 0 || j >= sw * sh || seen[j] >= 0 || !grown[j]) continue;
+          if ((j === i - 1 && x === 0) || (j === i + 1 && x === sw - 1)) continue;
+          seen[j] = start; stack.push(j);
+        }
+      }
+      if (area > best.area) best = { area, x0, y0, x1, y1 };
+    }
+    if (best.area < sw * sh * 0.05) return null;
+    const cx = best.x0 * step, cy = best.y0 * step;
+    const cw = Math.min(image.width - cx, (best.x1 - best.x0 + 1) * step), ch = Math.min(image.height - cy, (best.y1 - best.y0 + 1) * step);
+    const canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, cx, cy, cw, ch, 0, 0, cw, ch);
+    const frame = context.getImageData(0, 0, cw, ch);
+    const px = frame.data;
+    const gray = new Float64Array(cw * ch);
+    for (let i = 0; i < cw * ch; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    // Интегральное изображение для среднего по окну.
+    const sum = new Float64Array((cw + 1) * (ch + 1));
+    for (let y = 0; y < ch; y++) {
+      let row = 0;
+      for (let x = 0; x < cw; x++) { row += gray[y * cw + x]; sum[(y + 1) * (cw + 1) + x + 1] = sum[y * (cw + 1) + x + 1] + row; }
+    }
+    const r = Math.max(5, Math.round(cw / window / 2));
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const xa = Math.max(0, x - r), xb = Math.min(cw, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(ch, y + r + 1);
+      const mean = (sum[yb * (cw + 1) + xb] - sum[ya * (cw + 1) + xb] - sum[yb * (cw + 1) + xa] + sum[ya * (cw + 1) + xa]) / ((xb - xa) * (yb - ya));
+      const v = gray[y * cw + x] < mean - 10 ? 0 : 255;
+      const i = (y * cw + x) * 4; px[i] = px[i + 1] = px[i + 2] = v;
+    }
+    context.putImageData(frame, 0, 0);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('canvas')), 'image/png'));
+  } finally {
+    image.close();
+  }
+}
+
 // Чёрный текст на белом из пикселей ярче порога: подписи и отражения тусклее цифр и пропадают.
 async function brightText(blob: Blob, threshold = 185, zoom = 2): Promise<Blob> {
   const image = await createImageBitmap(blob);
@@ -275,6 +359,22 @@ export async function recognizePhoto(blob: Blob, exerciseId: string) {
         await worker.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '0123456789:,.mwspcalWMSPCAL ' });
         await run(lower);
       }
+    }
+    if (exerciseId === 'rower' && !passes.some(pass => pass.pace_500m)) {
+      // Маленький ЖК-экран с бликом по краям: вырезаем светлый экран и бинаризуем его по местной яркости.
+      await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+      const lcd: Partial<Record<Metric, string>>[] = [];
+      for (const window of [11, 22, 7]) {
+        const image = await lcdText(blob, window);
+        if (!image) break;
+        lcd.push(parseMatrix(exerciseId, (await worker.recognize(image)).data.text));
+      }
+      const voted = voteMetrics(lcd);
+      if (voted.distance_m && voted.duration_min) {
+        const pace = seconds(voted.duration_min) * 500 / Number(voted.distance_m);
+        if (pace >= 70 && pace <= 240) voted.pace_500m = time(Math.round(pace)); else delete voted.pace_500m;
+      }
+      passes.unshift(voted);
     }
     const base = exerciseId === 'rower' ? passes.find(pass => pass.pace_500m) ?? passes[0] : passes[0];
     const merged = { ...base };
