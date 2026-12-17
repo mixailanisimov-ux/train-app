@@ -204,7 +204,9 @@ function workout(session: Session) {
         `${metrics[key]}: ${ru(last.cardio[key] ?? '')}`) : [];
       const previous = lastSets?.length ? lastSets : lastCardio;
       const boost = 'sets' in block ? progression(block, last, info, steps) : null;
-      const cueList = block.cues?.length ? block.cues : info?.technique ?? [];
+      // Советы плана дополняют технику из каталога, а не заменяют её.
+      const cueList = block.cues ?? [];
+      const technique = info?.steps?.length ? info.steps : info?.technique ?? [];
       const editing = busy.has(session.id + '/' + i);
       return `<section class="block" data-block="${i}">
         <div class="block-heading"><h2 tabindex="-1">${block.role ? blockRoleLabels[block.role] + ' · ' : ''}${html(name(block.exercise_id))}</h2>
@@ -215,7 +217,8 @@ function workout(session: Session) {
           <span>${html(block.weight_note ?? (block.target_weight === null ? 'Собственный вес' : ru(block.target_weight) + ' кг'))} · отдых ${block.rest_sec} с</span></div>`
           : `<p><strong>${block.duration_min} мин</strong> · ${html(block.target)}</p>`}
         ${boost ? `<p class="progression">Можно +${ru(boost)} кг</p>` : ''}
-        ${cueList.length || info ? `<details><summary>Техника и мышцы</summary>${list(cueList)}${info?.illustration ? figure(info, 'technique-' + i) : ''}${info ? BodyMap(planMuscles([info]), 'detail-map') : ''}</details>` : ''}
+        ${cueList.length ? `<div class="plan-cues"><strong>На эту тренировку</strong>${list(cueList)}</div>` : ''}
+        ${technique.length || info ? `<details><summary>Техника и мышцы</summary>${list(technique)}${info?.mistakes?.length ? `<p class="muted">Ошибки</p>${list(info.mistakes)}` : ''}${info?.illustration ? figure(info, 'technique-' + i) : ''}${info ? BodyMap(planMuscles([info]), 'detail-map') : ''}</details>` : ''}
         ${block.alternative ? `<p class="muted">Замена · ${html(name(block.alternative.exercise_id))} · ${html(block.alternative.note)}</p>` : ''}
         </div></div>
         ${'sets' in block ? `<div class="set-list${timedExercises.has(block.exercise_id) ? ' timed' : ''}"><div class="set-columns" aria-hidden="true"><span>Подход</span><span>Вес, кг</span><span>${timedExercises.has(block.exercise_id) ? 'Секунды' : 'Повторы'}</span>${timedExercises.has(block.exercise_id) ? '<span></span>' : ''}<span></span></div>${log.sets.map((set,j) => `<div class="set-row"><span class="set-label">${j+1}</span>

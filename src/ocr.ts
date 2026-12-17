@@ -31,6 +31,11 @@ export function rowerKcalFits(distance: number, durationSec: number, kcal: numbe
 }
 export function checkRowerDistance(result: Partial<Record<Metric, string>>, passes: Partial<Record<Metric, string>>[] = []) {
   const kcal = Number(result.kcal), duration = result.duration_min ? seconds(result.duration_min) : 0;
+  // Темпа на экране не нашлось — считаем его из дистанции и времени.
+  if (!result.pace_500m && duration && Number(result.distance_m) > 0) {
+    const pace = duration * 500 / Number(result.distance_m);
+    if (pace >= 70 && pace <= 240) result = { ...result, pace_500m: time(Math.round(pace)) };
+  }
   if (!kcal || !duration || !result.distance_m) return result;
   if (rowerKcalFits(Number(result.distance_m), duration, kcal)) return result;
   const other = passes.map(pass => pass.distance_m).find(d => d && rowerKcalFits(Number(d), duration, kcal));

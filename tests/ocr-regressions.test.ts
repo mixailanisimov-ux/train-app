@@ -76,6 +76,9 @@ describe('Mi Fitness «Произвольная активность»', () => {
 });
 
 describe('Rower distance checked against calories', () => {
+  test('pace is computed when the screen gave only distance and time', () => {
+    expect(checkRowerDistance({ distance_m: '1202', duration_min: '05:09' }).pace_500m).toBe('2:09');
+  });
   test('misread 2206 m with 149 kcal in 10:10 is dropped, real ones pass', () => {
     expect(checkRowerDistance({ distance_m: '2206', duration_min: '10:10', pace_500m: '2:18', kcal: '149' })).toEqual({ duration_min: '10:10', kcal: '149' });
     expect(checkRowerDistance({ distance_m: '2206', duration_min: '10:10', kcal: '149' }, [{ distance_m: '2386' }])).toMatchObject({ distance_m: '2386', pace_500m: '2:08' });
